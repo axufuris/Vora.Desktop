@@ -22,8 +22,11 @@ which comes back when mpv closes.
 - [x] Seek bar: drag to scrub, one seek on release (`seek` intent), marker bands
       (Intro / Recap: light; Credits / Credits scene / Preview: blue), hover shows the time
 - [x] Scrub thumbnails from the server's sprite above the seek bar while hovering or scrubbing
-- [x] Previous episode, back 10 s, play / pause (accent circle), forward 30 s, next episode;
-      the episode buttons show when there is a previous or next episode, the missing one dimmed
+- [x] Previous episode, skip back, play / pause (accent circle), skip forward, next episode;
+      the skip buttons step by `skipSeconds` (the device's Skip back and Skip forward
+      settings, 10 s and 30 s unless changed, and those when an older server sends none)
+      and show that number in the arrow; the episode buttons show when there is a previous
+      or next episode, the missing one dimmed
 - [x] Media info button → the Info panel (`info` rows)
 - [x] Subtitles button (filled when a subtitle shows) → the Subtitles panel
 - [x] Settings button → the Settings panel (Quality, Audio)
@@ -65,8 +68,8 @@ which comes back when mpv closes.
 ## Keys and remote
 
 - [x] Space / Enter / Play-Pause: play / pause (Enter also shows the chrome)
-- [x] Left / Right with the chrome hidden: back 10 s / forward 30 s; with it shown, move
-      focus, and on the seek bar scrub with thumbnails, Enter seeks
+- [x] Left / Right with the chrome hidden: skip back / forward by `skipSeconds`; with it
+      shown, move focus, and on the seek bar scrub by the same steps with thumbnails, Enter seeks
 - [x] Up / Down: show the chrome, move between rows and panel lists
 - [x] Esc / Backspace / Back: close a panel, then hide the chrome, then `exit`
 - [x] Wheel, 9 / 0: volume; M: mute; F / F11 / double-click: fullscreen
