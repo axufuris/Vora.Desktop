@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayerChromeState } from '../shared/bridge';
-import { chromeIntentFrom, chromeStateFrom, openRequestFrom, playerCommandFrom, scrubSpriteFrom } from './playerRequests';
+import { DEFAULT_SKIP_SECONDS, chromeIntentFrom, chromeStateFrom, openRequestFrom, playerCommandFrom, scrubSpriteFrom, skipSecondsFrom } from './playerRequests';
 import type { IpcValue } from './values';
 
 const server = 'https://vora.example.com';
@@ -72,6 +72,7 @@ const chrome: PlayerChromeState = {
     statusText: null,
     markers: [{ kind: 'Intro', start: 30, end: 90 }],
     skip: { label: 'Skip Intro' },
+    skipSeconds: { back: 15, forward: 5 },
     upNext: { title: 'Shatter the Moon', subtitle: null, countdownSeconds: 8 },
     audio: [{ id: 'a1', label: 'English', detail: 'TrueHD 7.1', selected: true }],
     subtitles: [{ id: 's1', label: 'English', detail: null, selected: false }],
@@ -96,6 +97,37 @@ describe('the player chrome state', () => {
         expect(chromeStateFrom({ ...asIpc(chrome) as Record<string, IpcValue>, audio: Array.from({ length: 201 }, () => ({ id: 'a', label: 'a', detail: null, selected: false })) })).toBeNull();
         expect(chromeStateFrom({ ...asIpc(chrome) as Record<string, IpcValue>, canPlayNext: 'yes' })).toBeNull();
         expect(chromeStateFrom('state')).toBeNull();
+    });
+
+    it('passes the skip steps the device has', () => {
+        expect(chromeStateFrom(asIpc(chrome))?.skipSeconds).toEqual({ back: 15, forward: 5 });
+        expect(chromeStateFrom({ ...asIpc(chrome) as Record<string, IpcValue>, skipSeconds: { back: 30, forward: 10 } })?.skipSeconds).toEqual({ back: 30, forward: 10 });
+    });
+
+    it('skips back 10 s and forward 30 s when an older server sends no skip steps', () => {
+        const older = asIpc(chrome) as Record<string, IpcValue>;
+        delete older.skipSeconds;
+        expect(DEFAULT_SKIP_SECONDS).toEqual({ back: 10, forward: 30 });
+        expect(chromeStateFrom(older)?.skipSeconds).toEqual({ back: 10, forward: 30 });
+        expect(chromeStateFrom({ ...older, skipSeconds: null })?.skipSeconds).toEqual({ back: 10, forward: 30 });
+    });
+
+    it('takes the default for each skip step that is not a usable number of seconds, and keeps the other', () => {
+        const withSteps = (skipSeconds: IpcValue) => chromeStateFrom({ ...asIpc(chrome) as Record<string, IpcValue>, skipSeconds })?.skipSeconds;
+        expect(withSteps({ back: 0, forward: 15 })).toEqual({ back: 10, forward: 15 });
+        expect(withSteps({ back: 5, forward: -30 })).toEqual({ back: 5, forward: 30 });
+        expect(withSteps({ back: '15', forward: true })).toEqual({ back: 10, forward: 30 });
+        expect(withSteps({ back: Number.NaN, forward: Number.POSITIVE_INFINITY })).toEqual({ back: 10, forward: 30 });
+        expect(withSteps({ back: 601, forward: 600 })).toEqual({ back: 10, forward: 600 });
+        expect(withSteps({ forward: 15 })).toEqual({ back: 10, forward: 15 });
+        expect(withSteps([5, 15])).toEqual({ back: 10, forward: 30 });
+        expect(withSteps(15)).toEqual({ back: 10, forward: 30 });
+    });
+
+    it('never refuses a state for its skip steps', () => {
+        expect(chromeStateFrom({ ...asIpc(chrome) as Record<string, IpcValue>, skipSeconds: 'fast' })).not.toBeNull();
+        expect(skipSecondsFrom(undefined)).toEqual({ back: 10, forward: 30 });
+        expect(skipSecondsFrom({ back: 5, forward: 15, extra: 1 })).toEqual({ back: 5, forward: 15 });
     });
 });
 

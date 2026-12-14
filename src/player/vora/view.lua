@@ -4,6 +4,24 @@ local M = {}
 
 local PAD = 32
 local MARKER_STRONG = { Credits = true, CreditsScene = true, Preview = true }
+local DEFAULT_SKIP = { back = 10, forward = 30 }
+local MAX_SKIP = 600
+
+function M.skip_seconds(chrome, direction)
+    local steps = chrome and chrome.skipSeconds
+    local value = type(steps) == "table" and steps[direction] or nil
+    if type(value) == "number" and value > 0 and value <= MAX_SKIP then
+        return value
+    end
+    return DEFAULT_SKIP[direction]
+end
+
+function M.seconds_text(value)
+    if value == math.floor(value) then
+        return string.format("%d", value)
+    end
+    return string.format("%.1f", value)
+end
 
 local function clock(seconds)
     local total = math.max(0, math.floor(seconds or 0))
@@ -204,16 +222,16 @@ function Frame:controls()
     if episode then
         self:icon_button("previous", "previous", centre - 232 * u, y, 22 * u, 3, { disabled = not chrome.canPlayPrevious })
     end
-    self:icon_button("back10", "back10", centre - 112 * u, y, 36 * u, 3)
-    draw.text(self.out, centre - 112 * u, y + 3 * u, "10", 10 * u, c.text, 1, { weight = 700 })
+    self:icon_button("skip-back", "skip-back", centre - 112 * u, y, 36 * u, 3)
+    draw.text(self.out, centre - 112 * u, y + 3 * u, M.seconds_text(M.skip_seconds(chrome, "back")), 10 * u, c.text, 1, { weight = 700 })
 
     local playLit = self:lit("play")
     draw.circle(self.out, centre, y, 32 * u, c.accent, playLit and 1 or 0.94)
     draw.icon(self.out, s.paused and "play" or "pause", centre + (s.paused and 2 * u or 0), y, 28 * u, c.on_accent, 1)
     self:hit("play", centre - 32 * u, y - 32 * u, centre + 32 * u, y + 32 * u, 3)
 
-    self:icon_button("forward30", "forward30", centre + 112 * u, y, 36 * u, 3)
-    draw.text(self.out, centre + 112 * u, y + 3 * u, "30", 10 * u, c.text, 1, { weight = 700 })
+    self:icon_button("skip-forward", "skip-forward", centre + 112 * u, y, 36 * u, 3)
+    draw.text(self.out, centre + 112 * u, y + 3 * u, M.seconds_text(M.skip_seconds(chrome, "forward")), 10 * u, c.text, 1, { weight = 700 })
     if episode then
         self:icon_button("next", "next", centre + 232 * u, y, 22 * u, 3, { disabled = not chrome.canPlayNext })
     end

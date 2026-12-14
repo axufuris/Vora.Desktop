@@ -128,6 +128,9 @@ const MAX_LIST = 200;
 const MAX_LABEL = 300;
 const MARKER_KINDS: readonly MarkerKind[] = ['Intro', 'Recap', 'Preview', 'Credits', 'CreditsScene'];
 const STATUSES: readonly PlayerChromeState['status'][] = ['loading', 'playing', 'error'];
+const MAX_SKIP_SECONDS = 600;
+
+export const DEFAULT_SKIP_SECONDS: PlayerChromeState['skipSeconds'] = { back: 10, forward: 30 };
 
 function text(value: IpcValue, maxLength: number): string | undefined {
     return typeof value === 'string' && value.length <= maxLength ? value : undefined;
@@ -173,6 +176,18 @@ function infoRowFrom(value: IpcValue): PlayerChromeState['info'][number] | undef
     const label = text(value.label, MAX_LABEL);
     const rowValue = text(value.value, MAX_LABEL);
     return label === undefined || rowValue === undefined ? undefined : { label, value: rowValue };
+}
+
+function skipStepOr(value: IpcValue, fallback: number): number {
+    return isFiniteNumber(value) && value > 0 && value <= MAX_SKIP_SECONDS ? value : fallback;
+}
+
+export function skipSecondsFrom(value: IpcValue): PlayerChromeState['skipSeconds'] {
+    const steps = isRecord(value) ? value : {};
+    return {
+        back: skipStepOr(steps.back, DEFAULT_SKIP_SECONDS.back),
+        forward: skipStepOr(steps.forward, DEFAULT_SKIP_SECONDS.forward),
+    };
 }
 
 export function chromeStateFrom(value: IpcValue): PlayerChromeState | null {
@@ -226,6 +241,7 @@ export function chromeStateFrom(value: IpcValue): PlayerChromeState | null {
         statusText,
         markers,
         skip: skipState,
+        skipSeconds: skipSecondsFrom(value.skipSeconds),
         upNext: upNextState,
         audio,
         subtitles,

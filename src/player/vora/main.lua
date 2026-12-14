@@ -150,7 +150,15 @@ end
 
 local function seek_by(delta)
     seek_to(s.position + delta)
-    indicate(nil, delta < 0 and string.format("−%d s", -delta) or string.format("+%d s", delta))
+    indicate(nil, (delta < 0 and "−" or "+") .. view.seconds_text(math.abs(delta)) .. " s")
+end
+
+local function skip_back()
+    seek_by(-view.skip_seconds(s.chrome, "back"))
+end
+
+local function skip_forward()
+    seek_by(view.skip_seconds(s.chrome, "forward"))
 end
 
 local function toggle_pause()
@@ -193,8 +201,8 @@ end
 local actions = {
     back = exit_player,
     play = toggle_pause,
-    back10 = function() seek_by(-10) end,
-    forward30 = function() seek_by(30) end,
+    ["skip-back"] = skip_back,
+    ["skip-forward"] = skip_forward,
     previous = function() send({ type = "play-previous" }) end,
     next = function() send({ type = "play-next" }) end,
     info = function() open_panel("info") end,
@@ -385,12 +393,12 @@ end
 
 key("left", function()
     if not s.visible then
-        seek_by(-10)
+        skip_back()
         return
     end
     touch()
     if s.focus == "seek" then
-        s.scrub = { position = math.max(0, (s.scrub and s.scrub.position or s.position) - 10) }
+        s.scrub = { position = math.max(0, (s.scrub and s.scrub.position or s.position) - view.skip_seconds(s.chrome, "back")) }
     else
         move_focus(0, -1)
     end
@@ -398,12 +406,12 @@ end)
 
 key("right", function()
     if not s.visible then
-        seek_by(30)
+        skip_forward()
         return
     end
     touch()
     if s.focus == "seek" then
-        s.scrub = { position = math.min(s.duration, (s.scrub and s.scrub.position or s.position) + 10) }
+        s.scrub = { position = math.min(s.duration, (s.scrub and s.scrub.position or s.position) + view.skip_seconds(s.chrome, "forward")) }
     else
         move_focus(0, 1)
     end

@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DesktopPlatform, PlayerEvent } from '../shared/bridge';
+import type { DesktopPlatform, PlayerChromeState, PlayerEvent } from '../shared/bridge';
 import { DefaultSettings } from './desktopSettings';
 import { ipcPathFor } from './mpvConfig';
 import { discoverMpv, readOsRelease, type MpvDiscovery } from './mpvDiscovery';
@@ -127,6 +127,18 @@ class Harness {
 
 const is = <K extends PlayerEvent['type']>(type: K) => (event: PlayerEvent): event is Extract<PlayerEvent, { type: K }> => event.type === type;
 
+const chromeState: PlayerChromeState = {
+    title: 'Fixture', subtitle: 'S1 E1 - Test', theme: { accent: '#e8a33d', surface: '#16161d', text: '#f4f4f6', textMuted: '#9a9aa8' },
+    status: 'playing', statusText: null, markers: [], skip: null, skipSeconds: { back: 10, forward: 30 }, upNext: null,
+    audio: [{ id: 'a1', label: 'English', detail: 'AAC', selected: true }], subtitles: [{ id: 's1', label: 'English', detail: null, selected: false }],
+    quality: { options: [{ id: 'v1', label: '240p', selected: true }], currentLabel: '240p · Direct Play' },
+    info: [{ label: 'Video', value: '240p · MPEG-4' }], canPlayNext: true, canPlayPrevious: true,
+};
+
+function seeksIn(events: PlayerEvent[]): number[] {
+    return events.flatMap(event => event.type === 'intent' && event.intent.type === 'seek' ? [event.intent.to] : []);
+}
+
 async function property(ipc: MpvIpc, name: string): Promise<JsonValue> {
     return ipc.command(['get_property', name]);
 }
@@ -203,12 +215,8 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         await host.open({ url, startSeconds: 1, title: 'Fixture', audioTrack: null, subtitleTrack: null });
         await harness.until(is('loaded'));
         host.setChromeState({
-            title: 'Fixture', subtitle: 'S1 E1 - Test', theme: { accent: '#e8a33d', surface: '#16161d', text: '#f4f4f6', textMuted: '#9a9aa8' },
-            status: 'playing', statusText: null, markers: [{ kind: 'Intro', start: 1, end: 2 }], skip: { label: 'Skip Intro' },
-            upNext: { title: 'Next', subtitle: null, countdownSeconds: 5 },
-            audio: [{ id: 'a1', label: 'English', detail: 'AAC', selected: true }], subtitles: [{ id: 's1', label: 'English', detail: null, selected: false }],
-            quality: { options: [{ id: 'v1', label: '240p', selected: true }], currentLabel: '240p · Direct Play' },
-            info: [{ label: 'Video', value: '240p · MPEG-4' }], canPlayNext: true, canPlayPrevious: true,
+            ...chromeState,
+            markers: [{ kind: 'Intro', start: 1, end: 2 }], skip: { label: 'Skip Intro' }, upNext: { title: 'Next', subtitle: null, countdownSeconds: 5 },
         });
         host.setScrubSprite({ image: new ArrayBuffer(8), cueWidth: 32, cueHeight: 18, cues: [{ start: 0, end: 8, x: 32, y: 18 }] });
 
@@ -225,6 +233,62 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         const lines = existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/) : [];
         expect(lines.some(line => line.includes('The Vora player chrome is ready'))).toBe(true);
         expect(lines.filter(line => /\]\[(e|f)\]\[vora\]|stack traceback|attempt to (index|call|compare|perform)/.test(line))).toEqual([]);
+    }, 30_000);
+
+    it('skips back and forward by the seconds the web client sends while the chrome is hidden', async () => {
+        const harness = new Harness(join(process.cwd(), 'src', 'player'));
+        const { host } = harness;
+        await host.open({ url, startSeconds: 3, title: 'Fixture', audioTrack: null, subtitleTrack: null });
+        await harness.until(is('loaded'));
+        host.setChromeState({ ...chromeState, skipSeconds: { back: 2, forward: 1.5 } });
+        const probe = await harness.probe(1);
+        await new Promise(resolve => setTimeout(resolve, 300));
+        await probe.command(['keypress', 'ESC']);
+
+        const beforeBack = harness.events.length;
+        const backFrom = Number(await property(probe, 'time-pos'));
+        await probe.command(['keypress', 'LEFT']);
+        await harness.until(is('intent'), beforeBack);
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const beforeForward = harness.events.length;
+        const forwardFrom = Number(await property(probe, 'time-pos'));
+        await probe.command(['keypress', 'RIGHT']);
+        await harness.until(is('intent'), beforeForward);
+        probe.close();
+        await host.close();
+
+        const [back] = seeksIn(harness.events.slice(beforeBack, beforeForward));
+        const [forward] = seeksIn(harness.events.slice(beforeForward));
+        expect(back).toBeCloseTo(backFrom - 2, 0);
+        expect(forward).toBeCloseTo(forwardFrom + 1.5, 0);
+    }, 30_000);
+
+    it('scrubs by the skip seconds on the seek bar, and by the default steps before the web client sends any', async () => {
+        const harness = new Harness(join(process.cwd(), 'src', 'player'));
+        const { host } = harness;
+        await host.open({ url, startSeconds: 4, title: 'Fixture', audioTrack: null, subtitleTrack: null });
+        await harness.until(is('loaded'));
+        host.command({ type: 'pause' });
+        await harness.until((event): event is Extract<PlayerEvent, { type: 'paused' }> => event.type === 'paused' && event.paused);
+        const probe = await harness.probe(1);
+        const press = async (keys: string[]) => {
+            for (const key of keys) await probe.command(['keypress', key]);
+            await new Promise(resolve => setTimeout(resolve, 300));
+        };
+
+        const beforeDefault = harness.events.length;
+        await press(['UP', 'UP', 'RIGHT', 'ENTER', 'LEFT', 'ENTER']);
+        const beforeSteps = harness.events.length;
+        host.setChromeState({ ...chromeState, skipSeconds: { back: 3, forward: 2 } });
+        await new Promise(resolve => setTimeout(resolve, 300));
+        await press(['RIGHT', 'RIGHT', 'RIGHT', 'ENTER', 'LEFT', 'ENTER']);
+        probe.close();
+        await host.close();
+
+        const [end, start, ...extra] = seeksIn(harness.events.slice(beforeDefault, beforeSteps));
+        expect(end).toBeCloseTo(8, 0);
+        expect([start, ...extra]).toEqual([0]);
+        expect(seeksIn(harness.events.slice(beforeSteps))).toEqual([6, 3]);
     }, 30_000);
 
     it('reports a video the server could not send', async () => {
