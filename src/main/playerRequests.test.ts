@@ -73,7 +73,7 @@ const chrome: PlayerChromeState = {
     markers: [{ kind: 'Intro', start: 30, end: 90 }],
     skip: { label: 'Skip Intro' },
     skipSeconds: { back: 15, forward: 5 },
-    upNext: { title: 'Shatter the Moon', subtitle: null, countdownSeconds: 8 },
+    upNext: { title: 'Shatter the Moon', subtitle: null, countdownSeconds: 8, dismissible: true },
     audio: [{ id: 'a1', label: 'English', detail: 'TrueHD 7.1', selected: true }],
     subtitles: [{ id: 's1', label: 'English', detail: null, selected: false }],
     quality: { options: [{ id: 'v1', label: '4K · HDR10', selected: true }], currentLabel: '4K · HDR10 · Direct Play' },
@@ -88,6 +88,12 @@ describe('the player chrome state', () => {
     it('passes a state the web client builds', () => {
         expect(chromeStateFrom(asIpc(chrome))).toEqual(chrome);
         expect(chromeStateFrom(asIpc({ ...chrome, skip: null, upNext: null, status: 'error', statusText: 'Stopped' }))).not.toBeNull();
+    });
+
+    it('offers Keep watching only when the web client says the episode is still playing', () => {
+        const olderUpNext = { title: 'Shatter the Moon', subtitle: null, countdownSeconds: 8 };
+        expect(chromeStateFrom({ ...asIpc(chrome) as Record<string, IpcValue>, upNext: olderUpNext })?.upNext?.dismissible).toBe(false);
+        expect(chromeStateFrom({ ...asIpc(chrome) as Record<string, IpcValue>, upNext: { ...olderUpNext, dismissible: 'yes' } })?.upNext?.dismissible).toBe(false);
     });
 
     it('refuses a state with something the chrome cannot draw', () => {
@@ -137,6 +143,7 @@ describe('what the player chrome asks for', () => {
         expect(chromeIntentFrom({ type: 'select-subtitle', id: null })).toEqual({ type: 'select-subtitle', id: null });
         expect(chromeIntentFrom({ type: 'select-audio', id: 'a2' })).toEqual({ type: 'select-audio', id: 'a2' });
         expect(chromeIntentFrom({ type: 'exit' })).toEqual({ type: 'exit' });
+        expect(chromeIntentFrom({ type: 'dismiss-up-next' })).toEqual({ type: 'dismiss-up-next' });
     });
 
     it('refuses anything else', () => {

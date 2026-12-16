@@ -105,6 +105,7 @@ export function chromeIntentFrom(value: IpcValue): ChromeIntent | null {
         case 'play-next':
         case 'play-previous':
         case 'cancel-up-next':
+        case 'dismiss-up-next':
         case 'exit':
             return hasOnlyKeys(value, ['type']) ? { type: value.type } : null;
         case 'seek':
@@ -222,7 +223,7 @@ export function chromeStateFrom(value: IpcValue): PlayerChromeState | null {
         const nextSubtitle = stringOrNull(upNext.subtitle, MAX_TITLE);
         const countdown = upNext.countdownSeconds === null ? null : isFiniteNumber(upNext.countdownSeconds) ? upNext.countdownSeconds : undefined;
         if (nextTitle === undefined || nextSubtitle === undefined || countdown === undefined) return null;
-        upNextState = { title: nextTitle, subtitle: nextSubtitle, countdownSeconds: countdown };
+        upNextState = { title: nextTitle, subtitle: nextSubtitle, countdownSeconds: countdown, dismissible: upNext.dismissible === true };
     }
 
     const markers = listOf(value.markers, MAX_LIST, markerFrom);

@@ -216,7 +216,7 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         await harness.until(is('loaded'));
         host.setChromeState({
             ...chromeState,
-            markers: [{ kind: 'Intro', start: 1, end: 2 }], skip: { label: 'Skip Intro' }, upNext: { title: 'Next', subtitle: null, countdownSeconds: 5 },
+            markers: [{ kind: 'Intro', start: 1, end: 2 }], skip: { label: 'Skip Intro' }, upNext: { title: 'Next', subtitle: null, countdownSeconds: 5, dismissible: true },
         });
         host.setScrubSprite({ image: new ArrayBuffer(8), cueWidth: 32, cueHeight: 18, cues: [{ start: 0, end: 8, x: 32, y: 18 }] });
 
@@ -233,6 +233,26 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         const lines = existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/) : [];
         expect(lines.some(line => line.includes('The Vora player chrome is ready'))).toBe(true);
         expect(lines.filter(line => /\]\[(e|f)\]\[vora\]|stack traceback|attempt to (index|call|compare|perform)/.test(line))).toEqual([]);
+    }, 30_000);
+
+    it('sends Keep watching from the up-next card with the keys', async () => {
+        const harness = new Harness(join(process.cwd(), 'src', 'player'));
+        const { host } = harness;
+        await host.open({ url, startSeconds: 1, title: 'Fixture', audioTrack: null, subtitleTrack: null });
+        await harness.until(is('loaded'));
+        host.setChromeState({ ...chromeState, upNext: { title: 'Next', subtitle: null, countdownSeconds: 5, dismissible: true } });
+        const probe = await harness.probe(1);
+        await new Promise(resolve => setTimeout(resolve, 300));
+
+        const before = harness.events.length;
+        for (const key of ['UP', 'DOWN', 'RIGHT', 'RIGHT', 'RIGHT', 'ENTER']) {
+            await probe.command(['keypress', key]);
+        }
+        const sent = await harness.until((event): event is Extract<PlayerEvent, { type: 'intent' }> => event.type === 'intent' && event.intent.type === 'dismiss-up-next', before);
+        probe.close();
+        await host.close();
+
+        expect(sent.intent).toEqual({ type: 'dismiss-up-next' });
     }, 30_000);
 
     it('skips back and forward by the seconds the web client sends while the chrome is hidden', async () => {
