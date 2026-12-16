@@ -290,24 +290,37 @@ function Frame:up_next()
     if not card then
         return
     end
+    local countdown = card.countdownSeconds
+    local buttons = { { id = "upnext-play", label = "Play now", width = 160 * u, primary = true } }
+    if countdown then
+        buttons[#buttons + 1] = { id = "upnext-cancel", label = "Cancel", width = 130 * u }
+    end
+    if card.dismissible == true then
+        buttons[#buttons + 1] = { id = "upnext-dismiss", label = "Keep watching", width = draw.text_width("Keep watching", 16 * u, 600) + 56 * u }
+    end
+    local row = 24 * u
+    for _, button in ipairs(buttons) do
+        row = row + button.width + 16 * u
+    end
+    local width = math.max(460 * u, row + 8 * u)
     local _, _, seekY = self:seek_geometry()
     local x2, y2 = s.width - 48 * u, seekY - 40 * u
-    local x1, y1 = x2 - 460 * u, y2 - 210 * u
+    local x1, y1 = x2 - width, y2 - 210 * u
     draw.rect(self.out, x1, y1, x2, y2, 16 * u, c.surface, 0.94)
     self:hit("card", x1, y1, x2, y2)
     draw.text(self.out, x1 + 24 * u, y1 + 30 * u, "UP NEXT", 12 * u, c.muted, 1, { align = 4, weight = 700 })
-    draw.text(self.out, x1 + 24 * u, y1 + 64 * u, truncate(card.title, 22 * u, 600, 412 * u), 22 * u, c.text, 1, { align = 4, weight = 600 })
+    draw.text(self.out, x1 + 24 * u, y1 + 64 * u, truncate(card.title, 22 * u, 600, width - 48 * u), 22 * u, c.text, 1, { align = 4, weight = 600 })
     if card.subtitle then
-        draw.text(self.out, x1 + 24 * u, y1 + 96 * u, truncate(card.subtitle, 16 * u, 400, 412 * u), 16 * u, c.muted, 1, { align = 4 })
+        draw.text(self.out, x1 + 24 * u, y1 + 96 * u, truncate(card.subtitle, 16 * u, 400, width - 48 * u), 16 * u, c.muted, 1, { align = 4 })
     end
-    local countdown = card.countdownSeconds
     if countdown then
         draw.text(self.out, x1 + 24 * u, y1 + 128 * u, countdown > 0 and string.format("Playing in %ds", countdown) or "Starting…", 15 * u, c.text, 0.9, { align = 4 })
     end
     local by1, by2 = y2 - 64 * u, y2 - 22 * u
-    self:button("upnext-play", "Play now", x1 + 24 * u, by1, x1 + 184 * u, by2, true, 5)
-    if countdown then
-        self:button("upnext-cancel", "Cancel", x1 + 200 * u, by1, x1 + 330 * u, by2, false, 5)
+    local bx = x1 + 24 * u
+    for _, button in ipairs(buttons) do
+        self:button(button.id, button.label, bx, by1, bx + button.width, by2, button.primary == true, 5)
+        bx = bx + button.width + 16 * u
     end
 end
 

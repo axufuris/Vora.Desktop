@@ -44,6 +44,12 @@ which comes back when mpv closes.
       auto-skip is the controller's, so it needs nothing here
 - [x] Up-next card when the episode ends: next title and episode line, countdown,
       Play now, Cancel (`play-next`, `cancel-up-next`)
+- [x] Keep watching on the up-next card while the episode is still playing
+      (`upNext.dismissible`): `dismiss-up-next` hides the card, its countdown and the
+      chrome until the episode finishes, when the card comes back with a fresh countdown.
+      It stands for the web player's Currently playing tile, which takes the shrunken
+      video back to full screen; the video here is never shrunk, so there is no tile
+      and no corner to round
 
 ## Panels
 

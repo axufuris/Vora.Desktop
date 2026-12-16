@@ -213,6 +213,13 @@ local actions = {
     skip = function() send({ type = "skip-marker" }) end,
     ["upnext-play"] = function() send({ type = "play-next" }) end,
     ["upnext-cancel"] = function() send({ type = "cancel-up-next" }) end,
+    ["upnext-dismiss"] = function()
+        send({ type = "dismiss-up-next" })
+        s.focus = nil
+        if not s.paused and not s.panel then
+            hide_chrome()
+        end
+    end,
     ["panel-close"] = function() s.panel = nil s.focus = nil end,
 }
 
