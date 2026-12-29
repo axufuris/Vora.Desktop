@@ -45,6 +45,7 @@ export class MpvPlayback {
     private lastTimeSent = Number.NEGATIVE_INFINITY;
     private loaded = false;
     private ended = false;
+    private paused: boolean | null = null;
     private trackList: MpvTrack[] = [];
     private videoParams: JsonValue | null = null;
     private videoOutParams: JsonValue | null = null;
@@ -65,6 +66,10 @@ export class MpvPlayback {
         return this.loaded;
     }
 
+    get isPaused(): boolean {
+        return this.paused === true;
+    }
+
     startLoad(startSeconds: number): void {
         this.loaded = false;
         this.ended = false;
@@ -81,6 +86,7 @@ export class MpvPlayback {
             case 'file-loaded':
                 this.loaded = true;
                 this.emit({ type: 'loaded' });
+                this.repeatPaused();
                 return;
             case 'end-file':
                 if (message.reason === 'error') this.emit({ type: 'error', message: errorMessage(message.file_error) });
@@ -108,7 +114,7 @@ export class MpvPlayback {
                 return;
             }
             case 'pause':
-                if (typeof data === 'boolean') this.emit({ type: 'paused', paused: data });
+                if (typeof data === 'boolean') this.sendPaused(data);
                 return;
             case 'paused-for-cache':
                 if (typeof data === 'boolean') this.emit({ type: 'buffering', buffering: data });
@@ -142,6 +148,19 @@ export class MpvPlayback {
                 return;
             }
         }
+    }
+
+    stopped(): void {
+        this.sendPaused(true);
+    }
+
+    repeatPaused(): void {
+        if (this.paused !== null) this.sendPaused(this.paused);
+    }
+
+    private sendPaused(paused: boolean): void {
+        this.paused = paused;
+        this.emit({ type: 'paused', paused });
     }
 
     private sendTime(): void {

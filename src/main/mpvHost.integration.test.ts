@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { createReadStream, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -11,6 +12,7 @@ import { ipcPathFor } from './mpvConfig';
 import { discoverMpv, readOsRelease, type MpvDiscovery } from './mpvDiscovery';
 import { MpvHost, STOPPED_UNEXPECTEDLY } from './mpvHost';
 import { MpvIpc } from './mpvIpc';
+import { pauseWhenAway } from './powerPause';
 import type { JsonValue } from './values';
 
 const platform: DesktopPlatform = process.platform === 'win32' ? 'windows' : 'linux';
@@ -135,6 +137,10 @@ const chromeState: PlayerChromeState = {
     info: [{ label: 'Video', value: '240p · MPEG-4' }], canPlayNext: true, canPlayPrevious: true,
 };
 
+function lastPaused(events: PlayerEvent[]): boolean | null {
+    return events.flatMap(event => event.type === 'paused' ? [event.paused] : []).at(-1) ?? null;
+}
+
 function seeksIn(events: PlayerEvent[]): number[] {
     return events.flatMap(event => event.type === 'intent' && event.intent.type === 'seek' ? [event.intent.to] : []);
 }
@@ -166,7 +172,7 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         server?.close();
     });
 
-    it('plays from the resume point with the tracks the server chose, switches and adds tracks, seeks, ends, plays the next video and closes', async () => {
+    it('plays from the resume point with the tracks the server chose, switches and adds tracks, seeks, ends, plays the next video, keeps the one after paused when the computer slept, and closes', async () => {
         const harness = new Harness();
         const { host } = harness;
 
@@ -194,11 +200,47 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         const beforeSeek = harness.events.length;
         host.command({ type: 'seek', seconds: 7.5 });
         await harness.until(is('ended'), beforeSeek);
+        await harness.until((event): event is Extract<PlayerEvent, { type: 'paused' }> => event.type === 'paused' && event.paused, beforeSeek);
+        await new Promise(resolve => setTimeout(resolve, 500));
+        expect(await property(probe, 'pause')).toBe(true);
 
         const beforeNext = harness.events.length;
         host.command({ type: 'load-next', request: { url, startSeconds: 0, title: 'Next', audioTrack: null, subtitleTrack: null } });
         await harness.until(is('loaded'), beforeNext);
         await settle(async () => await property(probe, 'sid') === false && await property(probe, 'media-title') === 'Next');
+        await settle(async () => await property(probe, 'pause') === false);
+        expect(lastPaused(harness.events.slice(beforeNext))).toBe(false);
+
+        const power = new EventEmitter();
+        const logged: string[] = [];
+        pauseWhenAway(power, host, message => { logged.push(message); });
+        const beforeSleep = harness.events.length;
+        power.emit('suspend');
+        await harness.until((event): event is Extract<PlayerEvent, { type: 'paused' }> => event.type === 'paused' && event.paused, beforeSleep);
+        const beforeAway = harness.events.length;
+        host.command({ type: 'load-next', request: { url, startSeconds: 0, title: 'Away', audioTrack: null, subtitleTrack: null } });
+        await harness.until(is('loaded'), beforeAway);
+        await settle(async () => await property(probe, 'media-title') === 'Away');
+        power.emit('resume');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        expect(await property(probe, 'pause')).toBe(true);
+        expect(lastPaused(harness.events.slice(beforeAway))).toBe(true);
+        expect(logged).toEqual(['Paused the Vora player because the computer is going to sleep']);
+
+        host.command({ type: 'play' });
+        await settle(async () => await property(probe, 'pause') === false);
+
+        const beforeViewerPause = harness.events.length;
+        host.command({ type: 'load-next', request: { url, startSeconds: 0, title: 'Paused', audioTrack: null, subtitleTrack: null } });
+        host.command({ type: 'pause' });
+        await harness.until(is('loaded'), beforeViewerPause);
+        await settle(async () => await property(probe, 'media-title') === 'Paused');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        expect(await property(probe, 'pause')).toBe(true);
+        expect(lastPaused(harness.events.slice(beforeViewerPause))).toBe(true);
+
+        host.command({ type: 'play' });
+        await settle(async () => await property(probe, 'pause') === false);
 
         const beforeClose = harness.events.length;
         await host.close();
@@ -329,11 +371,14 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         const pid = await property(probe, 'pid');
         probe.close();
 
+        const beforeKill = harness.events.length;
         process.kill(Number(pid));
         const error = await harness.until(is('error'));
         await harness.until(is('closed'));
 
         expect(error.message).toBe(STOPPED_UNEXPECTEDLY);
+        const ending = harness.events.slice(beforeKill).filter(event => event.type === 'paused' || event.type === 'error' || event.type === 'closed');
+        expect(ending).toEqual([{ type: 'paused', paused: true }, error, { type: 'closed' }]);
         expect(harness.restored).toBe(1);
         expect(harness.host.isPlaying).toBe(false);
     }, 30_000);

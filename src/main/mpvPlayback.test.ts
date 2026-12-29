@@ -41,6 +41,45 @@ describe('turning mpv into player events', () => {
         expect(subject.isLoaded).toBe(true);
     });
 
+    it('reports a player that stopped while playing as paused, so its last ping is not taken for playing on', () => {
+        const { subject, events } = playback();
+
+        subject.handle({ event: 'file-loaded' });
+        subject.handle(property('pause', false));
+        subject.stopped();
+
+        expect(events).toEqual([{ type: 'loaded' }, { type: 'paused', paused: false }, { type: 'paused', paused: true }]);
+    });
+
+    it('reports a player that stops as paused even when it was paused already', () => {
+        const { subject, events } = playback();
+
+        subject.handle(property('pause', true));
+        subject.stopped();
+
+        expect(events).toEqual([{ type: 'paused', paused: true }, { type: 'paused', paused: true }]);
+    });
+
+    it('repeats whether the player is paused when the next video loads, since mpv keeps pause from one video to the next', () => {
+        const { subject, events } = playback();
+
+        subject.handle(property('pause', true));
+        subject.startLoad(0);
+        subject.handle({ event: 'file-loaded' });
+
+        expect(events).toEqual([{ type: 'paused', paused: true }, { type: 'loaded' }, { type: 'paused', paused: true }]);
+        expect(subject.isPaused).toBe(true);
+    });
+
+    it('says nothing about pausing on load before mpv has said whether it is paused', () => {
+        const { subject, events } = playback();
+
+        subject.handle({ event: 'file-loaded' });
+
+        expect(events).toEqual([{ type: 'loaded' }]);
+        expect(subject.isPaused).toBe(false);
+    });
+
     it('reports the end of the video once, and not for a file that never loaded', () => {
         const { subject, events } = playback();
         subject.handle(property('eof-reached', true));

@@ -12,7 +12,7 @@ in mpv (doc 04) under a Lua chrome that copies the web player; installers and re
 
 | Path | Holds |
 | --- | --- |
-| `src/main/` | The main process: window (`windowManager.ts`), connect flow, certificate trust, settings, logging, IPC router |
+| `src/main/` | The main process: window (`windowManager.ts`), connect flow, certificate trust, settings, logging, IPC router, pausing the player when the computer sleeps, or on Windows when the screen locks, and keeping the next video paused until the viewer presses play, plays the next or previous video, or picks a quality, audio or subtitle track (`powerPause.ts`); a pause the viewer pressed holds through the next video's load and through a quality, audio or subtitle pick, and only play, Next, Previous or the end of the video lets the next one start playing (`mpvHost.ts`) |
 | `src/main/mpv*.ts` | The player: finding mpv (`mpvDiscovery.ts`), its settings file and arguments (`mpvConfig.ts`), the JSON IPC (`mpvIpc.ts`), mpv events → `PlayerEvent`s (`mpvPlayback.ts`), the server's track choice → mpv track ids (`mpvTracks.ts`), and the process itself (`mpvHost.ts`) |
 | `src/preload/index.ts` | Exposes `window.voraDesktop` to the server's page or `window.voraShell` to the bundled pages, never both, and only what the main process allows |
 | `src/shared/bridge.ts` | The bridge contract, a byte-for-byte copy of `VoraMediaServer/src/Vora.Web/src/desktop/desktopBridge.ts` |
