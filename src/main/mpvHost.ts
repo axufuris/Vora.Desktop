@@ -81,6 +81,7 @@ interface MpvRun {
     waiting: Waiting[];
     subtitleFiles: string[];
     hidWindow: boolean;
+    pausedWhileAway: boolean;
 }
 
 function seconds(value: number): string {
@@ -125,6 +126,7 @@ export class MpvHost implements Player {
         switch (command.type) {
             case 'play':
             case 'pause':
+                if (command.type === 'play') run.pausedWhileAway = false;
                 run.ipc.send(['set_property', 'pause', command.type === 'pause']);
                 return;
             case 'seek':
@@ -149,6 +151,27 @@ export class MpvHost implements Player {
                 });
                 return;
         }
+    }
+
+    pauseWhileAway(): boolean {
+        const run = this.run;
+        if (!run) return false;
+        run.pausedWhileAway = true;
+        return this.sendAwayPause(run);
+    }
+
+    keepPausedWhileAway(): boolean {
+        const run = this.run;
+        if (!run?.pausedWhileAway) return false;
+        return this.sendAwayPause(run);
+    }
+
+    private sendAwayPause(run: MpvRun): boolean {
+        const ipc = run.ipc;
+        if (!ipc || ipc.isClosed) return false;
+        const wasPlaying = !run.playback.isPaused;
+        ipc.send(['set_property', 'pause', true]);
+        return wasPlaying;
     }
 
     async close(): Promise<void> {
@@ -276,6 +299,7 @@ export class MpvHost implements Player {
             waiting: [],
             subtitleFiles: [],
             hidWindow: false,
+            pausedWhileAway: false,
         };
         this.run = run;
 
@@ -316,6 +340,7 @@ export class MpvHost implements Player {
         run.playback.startLoad(request.startSeconds);
         await ipc.command(['set_property', 'force-media-title', request.title]);
         await ipc.command(['set_property', 'start', seconds(request.startSeconds)]);
+        await ipc.command(['set_property', 'pause', run.pausedWhileAway]);
         await ipc.command(['loadfile', request.url, 'replace']);
     }
 
@@ -393,8 +418,10 @@ export class MpvHost implements Player {
         this.options.logger.info(`mpv exited${code === null ? '' : ` with code ${code}`}`);
 
         const current = this.run === run;
-        if (current) run.playback.stopped();
-        if (current) this.run = null;
+        if (current) {
+            run.playback.stopped();
+            this.run = null;
+        }
         if (this.run) return;
 
         this.options.window.restore();
