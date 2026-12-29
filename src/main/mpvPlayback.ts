@@ -86,7 +86,7 @@ export class MpvPlayback {
             case 'file-loaded':
                 this.loaded = true;
                 this.emit({ type: 'loaded' });
-                if (this.paused !== null) this.sendPaused(this.paused);
+                this.repeatPaused();
                 return;
             case 'end-file':
                 if (message.reason === 'error') this.emit({ type: 'error', message: errorMessage(message.file_error) });
@@ -152,6 +152,10 @@ export class MpvPlayback {
 
     stopped(): void {
         this.sendPaused(true);
+    }
+
+    repeatPaused(): void {
+        if (this.paused !== null) this.sendPaused(this.paused);
     }
 
     private sendPaused(paused: boolean): void {

@@ -230,6 +230,18 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         host.command({ type: 'play' });
         await settle(async () => await property(probe, 'pause') === false);
 
+        const beforeViewerPause = harness.events.length;
+        host.command({ type: 'load-next', request: { url, startSeconds: 0, title: 'Paused', audioTrack: null, subtitleTrack: null } });
+        host.command({ type: 'pause' });
+        await harness.until(is('loaded'), beforeViewerPause);
+        await settle(async () => await property(probe, 'media-title') === 'Paused');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        expect(await property(probe, 'pause')).toBe(true);
+        expect(lastPaused(harness.events.slice(beforeViewerPause))).toBe(true);
+
+        host.command({ type: 'play' });
+        await settle(async () => await property(probe, 'pause') === false);
+
         const beforeClose = harness.events.length;
         await host.close();
         await harness.until(is('closed'), beforeClose);

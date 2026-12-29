@@ -24,6 +24,7 @@ import type { Player } from './player';
 const CONNECT_TIMEOUT_MS = 10_000;
 const QUIT_TIMEOUT_MS = 3000;
 const VIEWER_INTENTS: ReadonlySet<ChromeIntent['type']> = new Set(['play-next', 'play-previous', 'select-quality', 'select-audio', 'select-subtitle']);
+const NEXT_VIDEO_INTENTS: ReadonlySet<ChromeIntent['type']> = new Set(['play-next', 'play-previous']);
 
 export const STOPPED_BEFORE_START = 'The Vora player stopped before the video started. mpv.log in the Vora Desktop logs folder has the details.';
 export const STOPPED_UNEXPECTEDLY = 'The Vora player stopped unexpectedly. mpv.log in the Vora Desktop logs folder has the details.';
@@ -84,6 +85,7 @@ interface MpvRun {
     subtitleFiles: string[];
     hidWindow: boolean;
     pausedWhileAway: boolean;
+    pauseWanted: boolean;
 }
 
 function seconds(value: number): string {
@@ -124,11 +126,13 @@ export class MpvHost implements Player {
 
     command(command: PlayerCommand): void {
         const run = this.run;
-        if (!run?.ipc) return;
+        if (!run) return;
+        if (command.type === 'play') run.pausedWhileAway = false;
+        if (command.type === 'play' || command.type === 'pause') run.pauseWanted = command.type === 'pause';
+        if (!run.ipc) return;
         switch (command.type) {
             case 'play':
             case 'pause':
-                if (command.type === 'play') run.pausedWhileAway = false;
                 run.ipc.send(['set_property', 'pause', command.type === 'pause']);
                 return;
             case 'seek':
@@ -300,6 +304,7 @@ export class MpvHost implements Player {
             playback: new MpvPlayback(event => {
                 if (this.run !== run) return;
                 if (event.type === 'intent' && VIEWER_INTENTS.has(event.intent.type)) run.pausedWhileAway = false;
+                if ((event.type === 'intent' && NEXT_VIDEO_INTENTS.has(event.intent.type)) || event.type === 'ended') run.pauseWanted = false;
                 options.send(event);
             }),
             closing: false,
@@ -311,6 +316,7 @@ export class MpvHost implements Player {
             subtitleFiles: [],
             hidWindow: false,
             pausedWhileAway: false,
+            pauseWanted: false,
         };
         this.run = run;
 
@@ -351,9 +357,22 @@ export class MpvHost implements Player {
         run.playback.startLoad(request.startSeconds);
         await ipc.command(['set_property', 'force-media-title', request.title]);
         await ipc.command(['set_property', 'start', seconds(request.startSeconds)]);
-        if (run.pausedWhileAway) await ipc.command(['set_property', 'pause', true]);
+        if (this.keepsNextPaused(run)) await this.pauseNext(ipc, true);
         await ipc.command(['loadfile', request.url, 'replace']);
-        await ipc.command(['set_property', 'pause', run.pausedWhileAway]);
+        await this.pauseNext(ipc, this.keepsNextPaused(run));
+        run.playback.repeatPaused();
+    }
+
+    private keepsNextPaused(run: MpvRun): boolean {
+        return run.pausedWhileAway || run.pauseWanted;
+    }
+
+    private async pauseNext(ipc: MpvIpc, paused: boolean): Promise<void> {
+        try {
+            await ipc.command(['set_property', 'pause', paused]);
+        } catch (error: unknown) {
+            this.options.logger.warn(paused ? 'mpv did not keep the next video paused' : 'mpv did not start the next video playing', error);
+        }
     }
 
     private async fileLoaded(run: MpvRun): Promise<void> {

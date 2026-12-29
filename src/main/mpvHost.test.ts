@@ -18,6 +18,8 @@ class FakeMpv {
     paused = false;
     ignorePause = false;
     refusePause = false;
+    holdLoadfile = false;
+    private heldLoadfile: (() => void) | null = null;
     private atEnd = false;
     private readonly path: string;
     private readonly server: Server;
@@ -45,6 +47,16 @@ class FakeMpv {
         this.atEnd = true;
         this.setPaused(true);
         this.send({ event: 'property-change', id: 5, name: 'eof-reached', data: true });
+    }
+
+    releaseLoadfile(): void {
+        const release = this.heldLoadfile;
+        this.heldLoadfile = null;
+        release?.();
+    }
+
+    get isHoldingLoadfile(): boolean {
+        return this.heldLoadfile !== null;
     }
 
     intent(intent: ChromeIntent): void {
@@ -85,6 +97,14 @@ class FakeMpv {
         const command = message.command;
         if (!Array.isArray(command)) return;
         this.commands.push(command);
+        if (command[0] === 'loadfile' && this.holdLoadfile) {
+            this.heldLoadfile = () => this.answer(message, command);
+            return;
+        }
+        this.answer(message, command);
+    }
+
+    private answer(message: MpvMessage, command: JsonValue[]): void {
         const isPause = command[0] === 'set_property' && command[1] === 'pause';
         if (isPause && this.refusePause) {
             this.send({ request_id: message.request_id ?? null, error: 'error running command' });
@@ -166,24 +186,44 @@ async function until(check: () => boolean, timeoutMs = 4000): Promise<void> {
 
 const loads = (events: PlayerEvent[]) => events.filter(event => event.type === 'loaded').length;
 
-function lastPaused(events: PlayerEvent[]): boolean | null {
-    return events.flatMap(event => event.type === 'paused' ? [event.paused] : []).at(-1) ?? null;
+function pausedStates(events: PlayerEvent[]): boolean[] {
+    return events.flatMap(event => event.type === 'paused' ? [event.paused] : []);
 }
 
-async function playNext(subject: ReturnType<typeof setUp>, title: string): Promise<{ events: PlayerEvent[]; order: string[] }> {
+function lastPaused(events: PlayerEvent[]): boolean | null {
+    return pausedStates(events).at(-1) ?? null;
+}
+
+async function playNext(subject: ReturnType<typeof setUp>, title: string, whileLoading?: () => Promise<unknown>): Promise<{ events: PlayerEvent[]; order: string[] }> {
     const fromEvent = subject.events.length;
     const fromCommand = subject.mpv.commands.length;
+    let released = fromCommand;
+    subject.mpv.holdLoadfile = whileLoading !== undefined;
     subject.host.command({ type: 'load-next', request: video(title) });
+    if (whileLoading) {
+        await until(() => subject.mpv.isHoldingLoadfile);
+        await whileLoading();
+        subject.mpv.holdLoadfile = false;
+        released = subject.mpv.commands.length;
+        subject.mpv.releaseLoadfile();
+    }
     await until(() => {
         const order = subject.mpv.loadOrder(fromCommand);
         const events = subject.events.slice(fromEvent);
-        return loads(events) === 1 && order.at(-1) !== 'loadfile' && order.includes('loadfile') && lastPaused(events) === subject.mpv.paused;
+        const answered = whileLoading ? subject.mpv.pauseCommands(released).length > 0 : order.at(-1) !== 'loadfile' && order.includes('loadfile');
+        return loads(events) === 1 && answered && lastPaused(events) === subject.mpv.paused;
     });
     return { events: subject.events.slice(fromEvent), order: subject.mpv.loadOrder(fromCommand) };
 }
 
 const PLAYING_ORDER = ['loadfile', 'pause false'];
 const AWAY_ORDER = ['pause true', 'loadfile', 'pause true'];
+const PAUSED_WHILE_LOADING_ORDER = ['loadfile', 'pause true', 'pause true'];
+
+async function pauseByViewer(subject: ReturnType<typeof setUp>): Promise<void> {
+    subject.host.command({ type: 'pause' });
+    await until(() => subject.mpv.paused && lastPaused(subject.events) === true);
+}
 
 async function openPlaying(subject: ReturnType<typeof setUp>): Promise<void> {
     await subject.host.open(video('First'));
@@ -233,11 +273,136 @@ describe('pausing the Vora player and the next video', () => {
         await until(() => lastPaused(subject.events) === true);
 
         expect(await subject.host.pauseWhileAway()).toBe(false);
+        const fromEvent = subject.events.length;
         const next = await playNext(subject, 'Next');
 
         expect(next.order).toEqual(AWAY_ORDER);
         expect(subject.mpv.paused).toBe(true);
-        expect(next.events.filter(event => event.type === 'paused')).toEqual([{ type: 'paused', paused: true }]);
+        await until(() => pausedStates(subject.events.slice(fromEvent)).length >= 2);
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(pausedStates(subject.events.slice(fromEvent))).toEqual([true, true]);
+    });
+
+    it('keeps the next video paused when the computer sleeps while it loads', async () => {
+        const subject = setUp();
+        await openPlaying(subject);
+
+        const next = await playNext(subject, 'Next', () => subject.host.pauseWhileAway());
+
+        expect(next.order).toEqual(PAUSED_WHILE_LOADING_ORDER);
+        expect(subject.mpv.paused).toBe(true);
+        expect(lastPaused(next.events)).toBe(true);
+    });
+
+    it('keeps the next video paused when the viewer pauses while it loads', async () => {
+        const subject = setUp();
+        await openPlaying(subject);
+
+        const next = await playNext(subject, 'Next', () => pauseByViewer(subject));
+
+        expect(next.order).toEqual(PAUSED_WHILE_LOADING_ORDER);
+        expect(subject.mpv.paused).toBe(true);
+        expect(lastPaused(next.events)).toBe(true);
+
+        subject.host.command({ type: 'play' });
+        await until(() => !subject.mpv.paused);
+        subject.mpv.end();
+        await until(() => lastPaused(subject.events) === true);
+        const after = await playNext(subject, 'After');
+
+        expect(after.order).toEqual(PLAYING_ORDER);
+        expect(subject.mpv.paused).toBe(false);
+    });
+
+    it.each<ChromeIntent>([
+        { type: 'select-quality', id: 'original' },
+        { type: 'select-audio', id: 'a1' },
+        { type: 'select-subtitle', id: null },
+    ])('keeps a video the viewer paused paused when it restarts for a new track ($type)', async intent => {
+        const subject = setUp();
+        await openPlaying(subject);
+        await pauseByViewer(subject);
+
+        subject.mpv.intent(intent);
+        await until(() => subject.events.some(event => event.type === 'intent'));
+        const next = await playNext(subject, 'Restarted');
+
+        expect(next.order).toEqual(AWAY_ORDER);
+        expect(subject.mpv.paused).toBe(true);
+        expect(lastPaused(next.events)).toBe(true);
+    });
+
+    it.each<ChromeIntent>([
+        { type: 'play-next' },
+        { type: 'play-previous' },
+    ])('starts the next video playing when the viewer paused and then chose another video ($type)', async intent => {
+        const subject = setUp();
+        await openPlaying(subject);
+        await pauseByViewer(subject);
+
+        subject.mpv.intent(intent);
+        await until(() => subject.events.some(event => event.type === 'intent'));
+        const next = await playNext(subject, 'Next');
+
+        expect(next.order).toEqual(PLAYING_ORDER);
+        expect(subject.mpv.paused).toBe(false);
+        expect(lastPaused(next.events)).toBe(false);
+    });
+
+    it('starts the next video playing when the viewer paused and the video then reached its end', async () => {
+        const subject = setUp();
+        await openPlaying(subject);
+        await pauseByViewer(subject);
+
+        subject.mpv.end();
+        await until(() => subject.events.some(event => event.type === 'ended'));
+        const next = await playNext(subject, 'Next');
+
+        expect(next.order).toEqual(PLAYING_ORDER);
+        expect(subject.mpv.paused).toBe(false);
+    });
+
+    it('keeps the next video paused after a pause the viewer pressed before the player was ready', async () => {
+        const subject = setUp();
+
+        const opening = subject.host.open(video('First'));
+        subject.host.command({ type: 'pause' });
+        await opening;
+        await until(() => loads(subject.events) === 1 && lastPaused(subject.events) === true);
+
+        expect(subject.mpv.loadOrder()).toEqual(AWAY_ORDER);
+        expect(subject.mpv.paused).toBe(true);
+    });
+
+    it('only warns, and shows no error, when mpv does not answer the pause for the next video', async () => {
+        const subject = setUp();
+        await openPlaying(subject);
+        await subject.host.pauseWhileAway();
+        await until(() => subject.mpv.paused);
+        subject.mpv.refusePause = true;
+
+        const next = await playNext(subject, 'Away');
+        await until(() => subject.warnings.length === 2);
+        await new Promise(resolve => setTimeout(resolve, 100));
+
+        expect(next.order).toEqual(AWAY_ORDER);
+        expect(subject.warnings).toEqual(['mpv did not keep the next video paused', 'mpv did not keep the next video paused']);
+        expect(subject.events.some(event => event.type === 'error')).toBe(false);
+        expect(subject.host.isPlaying).toBe(true);
+    });
+
+    it('only warns, and shows no error, when mpv does not answer the play for the next video', async () => {
+        const subject = setUp();
+        await openPlaying(subject);
+        subject.mpv.refusePause = true;
+
+        const next = await playNext(subject, 'Next');
+        await until(() => subject.warnings.length === 1);
+        await new Promise(resolve => setTimeout(resolve, 100));
+
+        expect(next.order).toEqual(PLAYING_ORDER);
+        expect(subject.warnings).toEqual(['mpv did not start the next video playing']);
+        expect(subject.events.some(event => event.type === 'error')).toBe(false);
     });
 
     it.each<ChromeIntent>([
