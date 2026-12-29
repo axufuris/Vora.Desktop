@@ -329,11 +329,14 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         const pid = await property(probe, 'pid');
         probe.close();
 
+        const beforeKill = harness.events.length;
         process.kill(Number(pid));
         const error = await harness.until(is('error'));
         await harness.until(is('closed'));
 
         expect(error.message).toBe(STOPPED_UNEXPECTEDLY);
+        const ending = harness.events.slice(beforeKill).filter(event => event.type === 'paused' || event.type === 'error' || event.type === 'closed');
+        expect(ending).toEqual([{ type: 'paused', paused: true }, error, { type: 'closed' }]);
         expect(harness.restored).toBe(1);
         expect(harness.host.isPlaying).toBe(false);
     }, 30_000);

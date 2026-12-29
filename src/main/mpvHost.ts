@@ -393,6 +393,7 @@ export class MpvHost implements Player {
         this.options.logger.info(`mpv exited${code === null ? '' : ` with code ${code}`}`);
 
         const current = this.run === run;
+        if (current) run.playback.stopped();
         if (current) this.run = null;
         if (this.run) return;
 

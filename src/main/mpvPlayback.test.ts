@@ -41,6 +41,26 @@ describe('turning mpv into player events', () => {
         expect(subject.isLoaded).toBe(true);
     });
 
+    it('reports a player that stopped while playing as paused, so its last ping is not taken for playing on', () => {
+        const { subject, events } = playback();
+
+        subject.handle({ event: 'file-loaded' });
+        subject.handle(property('pause', false));
+        subject.stopped();
+
+        expect(events).toEqual([{ type: 'loaded' }, { type: 'paused', paused: false }, { type: 'paused', paused: true }]);
+    });
+
+    it('says nothing more when a paused player stops', () => {
+        const { subject, events } = playback();
+
+        subject.handle(property('pause', true));
+        subject.stopped();
+        subject.stopped();
+
+        expect(events).toEqual([{ type: 'paused', paused: true }]);
+    });
+
     it('reports the end of the video once, and not for a file that never loaded', () => {
         const { subject, events } = playback();
         subject.handle(property('eof-reached', true));

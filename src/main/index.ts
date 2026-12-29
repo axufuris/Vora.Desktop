@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, dialog, Menu, nativeImage, session, type BrowserWindow } from 'electron';
+import { app, dialog, Menu, nativeImage, powerMonitor, session, type BrowserWindow } from 'electron';
 import type { DesktopChannel, DesktopPlatform, MpvStatus } from '../shared/bridge';
 import { Ipc } from '../shared/shell';
 import { appIdentity } from './appIdentity';
@@ -14,6 +14,7 @@ import { buildMenu } from './menu';
 import { discoverMpv, readOsRelease, type MpvDiscovery } from './mpvDiscovery';
 import { MpvHost } from './mpvHost';
 import { prepareWindowsNotifications } from './notificationRegistration';
+import { pauseWhenAway } from './powerPause';
 import { normaliseServerUrl } from './serverProbe';
 import { ServerStore } from './serverStore';
 import { Updater } from './updater';
@@ -180,6 +181,7 @@ async function start(): Promise<void> {
         },
     });
     app.on('will-quit', () => player.dispose());
+    pauseWhenAway(powerMonitor, player, message => logger.info(message));
 
     registerBridge({ shellVersion: app.getVersion(), channel, platform, window, servers, settings, connect, player, mpv: () => mpv.binary, logger });
 
