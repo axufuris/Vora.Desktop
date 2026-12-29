@@ -200,6 +200,9 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         const beforeSeek = harness.events.length;
         host.command({ type: 'seek', seconds: 7.5 });
         await harness.until(is('ended'), beforeSeek);
+        await harness.until((event): event is Extract<PlayerEvent, { type: 'paused' }> => event.type === 'paused' && event.paused, beforeSeek);
+        await new Promise(resolve => setTimeout(resolve, 500));
+        expect(await property(probe, 'pause')).toBe(true);
 
         const beforeNext = harness.events.length;
         host.command({ type: 'load-next', request: { url, startSeconds: 0, title: 'Next', audioTrack: null, subtitleTrack: null } });

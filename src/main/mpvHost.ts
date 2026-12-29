@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
+    ChromeIntent,
     DesktopPlatform,
     DesktopSettings,
     MpvStatus,
@@ -22,6 +23,7 @@ import type { Player } from './player';
 
 const CONNECT_TIMEOUT_MS = 10_000;
 const QUIT_TIMEOUT_MS = 3000;
+const VIEWER_INTENTS: ReadonlySet<ChromeIntent['type']> = new Set(['play-next', 'play-previous', 'select-quality', 'select-audio', 'select-subtitle']);
 
 export const STOPPED_BEFORE_START = 'The Vora player stopped before the video started. mpv.log in the Vora Desktop logs folder has the details.';
 export const STOPPED_UNEXPECTEDLY = 'The Vora player stopped unexpectedly. mpv.log in the Vora Desktop logs folder has the details.';
@@ -153,25 +155,30 @@ export class MpvHost implements Player {
         }
     }
 
-    pauseWhileAway(): boolean {
+    pauseWhileAway(): Promise<boolean> {
         const run = this.run;
-        if (!run) return false;
+        if (!run) return Promise.resolve(false);
         run.pausedWhileAway = true;
         return this.sendAwayPause(run);
     }
 
-    keepPausedWhileAway(): boolean {
+    keepPausedWhileAway(): Promise<boolean> {
         const run = this.run;
-        if (!run?.pausedWhileAway) return false;
+        if (!run?.pausedWhileAway) return Promise.resolve(false);
         return this.sendAwayPause(run);
     }
 
-    private sendAwayPause(run: MpvRun): boolean {
+    private async sendAwayPause(run: MpvRun): Promise<boolean> {
         const ipc = run.ipc;
         if (!ipc || ipc.isClosed) return false;
         const wasPlaying = !run.playback.isPaused;
-        ipc.send(['set_property', 'pause', true]);
-        return wasPlaying;
+        try {
+            await ipc.command(['set_property', 'pause', true]);
+            return wasPlaying;
+        } catch (error: unknown) {
+            this.options.logger.warn('mpv did not pause the Vora player', error);
+            return false;
+        }
     }
 
     async close(): Promise<void> {
@@ -290,7 +297,11 @@ export class MpvHost implements Player {
         const run: MpvRun = {
             process: child,
             ipc: null,
-            playback: new MpvPlayback(event => { if (this.run === run) options.send(event); }),
+            playback: new MpvPlayback(event => {
+                if (this.run !== run) return;
+                if (event.type === 'intent' && VIEWER_INTENTS.has(event.intent.type)) run.pausedWhileAway = false;
+                options.send(event);
+            }),
             closing: false,
             exited: false,
             exitCode: null,
@@ -340,8 +351,9 @@ export class MpvHost implements Player {
         run.playback.startLoad(request.startSeconds);
         await ipc.command(['set_property', 'force-media-title', request.title]);
         await ipc.command(['set_property', 'start', seconds(request.startSeconds)]);
-        await ipc.command(['set_property', 'pause', run.pausedWhileAway]);
+        if (run.pausedWhileAway) await ipc.command(['set_property', 'pause', true]);
         await ipc.command(['loadfile', request.url, 'replace']);
+        await ipc.command(['set_property', 'pause', run.pausedWhileAway]);
     }
 
     private async fileLoaded(run: MpvRun): Promise<void> {
