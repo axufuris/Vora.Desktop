@@ -18,6 +18,7 @@ function desktopBridge(init: Extract<PageInit, { kind: 'server' }>): VoraDesktop
         onMpvChanged: handler => subscribe<MpvStatus>(Ipc.mpvChanged, handler),
         capabilities: () => ipcRenderer.invoke(Ipc.capabilities),
         openExternal: url => ipcRenderer.invoke(Ipc.openExternal, url),
+        setLook: look => ipcRenderer.send(Ipc.setLook, look),
         player: {
             open: request => ipcRenderer.invoke(Ipc.playerOpen, request),
             command: command => ipcRenderer.send(Ipc.playerCommand, command),
@@ -41,6 +42,7 @@ function shellApi(init: Extract<PageInit, { kind: 'shell' }>): VoraShellApi {
     return {
         shellVersion: init.shellVersion,
         channel: init.channel,
+        look: init.look,
         servers: () => ipcRenderer.invoke(Ipc.shellServers),
         probe: input => ipcRenderer.invoke(Ipc.shellProbe, input),
         trust: (url, fingerprint) => ipcRenderer.invoke(Ipc.shellTrust, url, fingerprint),

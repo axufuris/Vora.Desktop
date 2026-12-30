@@ -18,6 +18,8 @@
     --vora-warning-text: #facc15;
     --vora-danger-text: #fca5a5;
     --vora-radius-md: 10px;
+    --vora-shape-button: var(--vora-radius-md);
+    --vora-shape-field: var(--vora-radius-md);
     --vora-radius-lg: 14px;
     --vora-shadow-overlay: 0 30px 80px rgba(0, 0, 0, 0.85);
     --vora-font-sans: "Inter Tight", "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
@@ -73,6 +75,18 @@ body {
     height: auto;
 }
 
+.logo-top {
+    stop-color: var(--vora-accent-hover);
+}
+
+.logo-bottom {
+    stop-color: var(--vora-accent-500);
+}
+
+.logo-text {
+    fill: var(--vora-text-primary);
+}
+
 h1 {
     margin: 0;
     font-size: 1.5rem;
@@ -119,7 +133,7 @@ input {
     color: var(--vora-text-primary);
     background: var(--vora-bg-sunken);
     border: 1px solid var(--vora-border-strong);
-    border-radius: var(--vora-radius-md);
+    border-radius: var(--vora-shape-field);
     outline: none;
 }
 
@@ -131,7 +145,7 @@ button {
     padding: 0.65rem 1.1rem;
     font: inherit;
     font-weight: 600;
-    border-radius: var(--vora-radius-md);
+    border-radius: var(--vora-shape-button);
     cursor: pointer;
 }
 
@@ -157,9 +171,9 @@ a:focus-visible {
 }
 
 .secondary {
-    color: var(--vora-text-primary);
-    background: transparent;
-    border: 1px solid var(--vora-border-strong);
+    color: var(--vora-button-text, var(--vora-text-primary));
+    background: var(--vora-button-fill, transparent);
+    border: 1px solid var(--vora-button-border, var(--vora-border-strong));
 }
 
 .secondary:hover:not(:disabled) {
@@ -200,6 +214,7 @@ a:focus-visible {
     color: var(--vora-text-primary);
     background: var(--vora-bg-raised);
     border: 1px solid var(--vora-border-subtle);
+    border-radius: var(--vora-radius-md);
 }
 
 .server:hover {

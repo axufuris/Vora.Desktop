@@ -9,6 +9,7 @@ import { registerBridge } from './bridgeRouter';
 import { CertTrust, fingerprintOf } from './certTrust';
 import { ConnectFlow } from './connectFlow';
 import { DesktopSettingsStore } from './desktopSettings';
+import { DEFAULT_CANVAS, LookStore } from './look';
 import { FileLogger } from './logger';
 import { buildMenu } from './menu';
 import { discoverMpv, readOsRelease, type MpvDiscovery } from './mpvDiscovery';
@@ -61,6 +62,7 @@ async function start(): Promise<void> {
     const servers = new ServerStore(join(userData, 'servers.json'));
     const trust = new CertTrust(join(userData, 'certTrust.json'));
     const settings = new DesktopSettingsStore(userData);
+    const look = new LookStore(join(userData, 'look.json'));
     const rendererFolder = join(__dirname, '../renderer');
     const devTools = !app.isPackaged || channel === 'qa';
 
@@ -73,6 +75,7 @@ async function start(): Promise<void> {
         devRendererUrl,
         rendererFolder,
         devTools,
+        canvas: look.get()?.colors.canvas ?? DEFAULT_CANVAS,
         servers,
         trust,
         logger,
@@ -183,7 +186,7 @@ async function start(): Promise<void> {
     app.on('will-quit', () => player.dispose());
     pauseWhenAway(powerMonitor, player, message => logger.info(message));
 
-    registerBridge({ shellVersion: app.getVersion(), channel, platform, window, servers, settings, connect, player, mpv: () => mpv.binary, logger });
+    registerBridge({ shellVersion: app.getVersion(), channel, platform, window, servers, settings, connect, look, player, mpv: () => mpv.binary, logger });
 
     let updater: Updater | null = null;
     const setMenu = (updateReady: string | null) => Menu.setApplicationMenu(buildMenu({

@@ -258,6 +258,7 @@ describe.skipIf(!ready && !required)('the Vora player with a real mpv', () => {
         await harness.until(is('loaded'));
         host.setChromeState({
             ...chromeState,
+            theme: { ...chromeState.theme, accentLit: '#ffc060', onAccent: '#1a1207', button: { fill: '#222233', highlight: '#ffffff', highlightText: '#000000' }, radii: { button: 9999, chip: 0, row: 6, indicator: 12, panel: 16 } },
             markers: [{ kind: 'Intro', start: 1, end: 2 }], skip: { label: 'Skip Intro' }, upNext: { title: 'Next', subtitle: null, countdownSeconds: 5, dismissible: true },
         });
         host.setScrubSprite({ image: new ArrayBuffer(8), cueWidth: 32, cueHeight: 18, cues: [{ start: 0, end: 8, x: 32, y: 18 }] });

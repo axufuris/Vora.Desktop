@@ -1,4 +1,5 @@
-import type { ChromeIntent, MarkerKind, OpenRequest, PlayerChromeState, PlayerCommand, ScrubSpriteSpec, TrackOption, TrackRef } from '../shared/bridge';
+import type { ChromeIntent, MarkerKind, OpenRequest, PlayerChromeState, PlayerChromeTheme, PlayerCommand, ScrubSpriteSpec, TrackOption, TrackRef } from '../shared/bridge';
+import { radiusFrom } from './look';
 import { isServerPage } from './navigation';
 import type { IpcValue } from './values';
 import { hasOnlyKeys, isFiniteNumber, isRecord, stringOrNull } from './values';
@@ -191,23 +192,55 @@ export function skipSecondsFrom(value: IpcValue): PlayerChromeState['skipSeconds
     };
 }
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
+function hexFrom(value: IpcValue): string | undefined {
+    return typeof value === 'string' && HEX.test(value) ? value : undefined;
+}
+
+function chromeThemeFrom(value: IpcValue): PlayerChromeTheme | null {
+    if (!isRecord(value)) return null;
+    const accent = text(value.accent, 16);
+    const surface = text(value.surface, 16);
+    const main = text(value.text, 16);
+    const textMuted = text(value.textMuted, 16);
+    if (accent === undefined || surface === undefined || main === undefined || textMuted === undefined) return null;
+    const theme: PlayerChromeTheme = { accent, surface, text: main, textMuted };
+
+    const accentLit = hexFrom(value.accentLit);
+    const onAccent = hexFrom(value.onAccent);
+    if (accentLit) theme.accentLit = accentLit;
+    if (onAccent) theme.onAccent = onAccent;
+    if (isRecord(value.button)) {
+        theme.button = {};
+        for (const name of ['fill', 'text', 'highlight', 'highlightText'] as const) {
+            const color = hexFrom(value.button[name]);
+            if (color) theme.button[name] = color;
+        }
+    }
+    if (isRecord(value.radii)) {
+        const button = radiusFrom(value.radii.button);
+        const chip = radiusFrom(value.radii.chip);
+        const row = radiusFrom(value.radii.row);
+        const indicator = radiusFrom(value.radii.indicator);
+        const panel = radiusFrom(value.radii.panel);
+        if (button !== undefined && chip !== undefined && row !== undefined && indicator !== undefined && panel !== undefined) {
+            theme.radii = { button, chip, row, indicator, panel };
+        }
+    }
+    return theme;
+}
+
 export function chromeStateFrom(value: IpcValue): PlayerChromeState | null {
     if (!isRecord(value)) return null;
-    const { theme, quality, skip, upNext } = value;
+    const { quality, skip, upNext } = value;
     const title = text(value.title, MAX_TITLE);
     const subtitle = stringOrNull(value.subtitle, MAX_TITLE);
     const status = STATUSES.find(candidate => candidate === value.status);
     const statusText = stringOrNull(value.statusText, 1000);
     if (title === undefined || subtitle === undefined || !status || statusText === undefined) return null;
-    if (!isRecord(theme) || !isRecord(quality) || typeof value.canPlayNext !== 'boolean' || typeof value.canPlayPrevious !== 'boolean') return null;
-
-    const colours = {
-        accent: text(theme.accent, 16),
-        surface: text(theme.surface, 16),
-        text: text(theme.text, 16),
-        textMuted: text(theme.textMuted, 16),
-    };
-    if (colours.accent === undefined || colours.surface === undefined || colours.text === undefined || colours.textMuted === undefined) return null;
+    const theme = chromeThemeFrom(value.theme);
+    if (!theme || !isRecord(quality) || typeof value.canPlayNext !== 'boolean' || typeof value.canPlayPrevious !== 'boolean') return null;
 
     let skipState: PlayerChromeState['skip'] = null;
     if (skip !== null) {
@@ -237,7 +270,7 @@ export function chromeStateFrom(value: IpcValue): PlayerChromeState | null {
     return {
         title,
         subtitle,
-        theme: { accent: colours.accent, surface: colours.surface, text: colours.text, textMuted: colours.textMuted },
+        theme,
         status,
         statusText,
         markers,
