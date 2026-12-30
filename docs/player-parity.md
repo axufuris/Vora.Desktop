@@ -7,6 +7,15 @@ by the server and Vora.Web's `usePlaybackController`, never here.
 Ticked items are in `src/player/vora/`. "Web window" means the item stays in the app window,
 which comes back when mpv closes.
 
+## Look
+
+- [x] Colors, button colors and corner radii come from the active template (`theme` in the
+      chrome state); anything an older server leaves out keeps the player's own value
+- [x] The focused control is filled with the accent (or the template's button highlight),
+      with the text on it in the matching color
+- [x] Text straight on the video stays light, also with a light template, because the shade
+      behind it is black
+
 ## Header
 
 - [x] Back button (top left, round) → `exit` intent; the web client closes the session

@@ -1,4 +1,4 @@
-import type { DesktopChannel, DesktopPlatform, MpvStatus } from './bridge';
+import type { DesktopChannel, DesktopLook, DesktopPlatform, MpvStatus } from './bridge';
 
 export interface SavedServer {
     id: string;
@@ -17,6 +17,7 @@ export type ProbeResult =
 export interface VoraShellApi {
     shellVersion: string;
     channel: DesktopChannel;
+    look: DesktopLook | null;
     servers(): Promise<SavedServer[]>;
     probe(input: string): Promise<ProbeResult>;
     trust(url: string, fingerprint: string): Promise<ProbeResult>;
@@ -29,7 +30,7 @@ export interface VoraShellApi {
 
 export type PageInit =
     | { kind: 'server'; bridgeVersion: number; shellVersion: string; channel: DesktopChannel; platform: DesktopPlatform; mpv: MpvStatus }
-    | { kind: 'shell'; shellVersion: string; channel: DesktopChannel }
+    | { kind: 'shell'; shellVersion: string; channel: DesktopChannel; look: DesktopLook | null }
     | { kind: 'none' };
 
 export type LoadFailure =
@@ -40,6 +41,7 @@ export const Ipc = {
     pageInit: 'vora:page-init',
     capabilities: 'vora:capabilities',
     openExternal: 'vora:open-external',
+    setLook: 'vora:set-look',
     settingsGet: 'vora:settings-get',
     settingsSet: 'vora:settings-set',
     settingsOpenAdvanced: 'vora:settings-open-advanced',

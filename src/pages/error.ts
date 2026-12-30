@@ -1,4 +1,5 @@
 import type { VoraShellApi } from '../shared/shell';
+import { applyLook } from './look';
 import { problemText, trustText, versionLine } from './pageText';
 
 function element<T extends HTMLElement>(id: string, type: { new(): T }): T {
@@ -66,5 +67,7 @@ function start(shell: VoraShellApi): void {
 }
 
 const shell = window.voraShell;
-if (shell) start(shell);
-else document.body.textContent = 'This page only works inside Vora Desktop.';
+if (shell) {
+    applyLook(shell.look);
+    start(shell);
+} else document.body.textContent = 'This page only works inside Vora Desktop.';

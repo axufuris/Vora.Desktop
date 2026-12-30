@@ -90,6 +90,15 @@ describe('the player chrome state', () => {
         expect(chromeStateFrom(asIpc({ ...chrome, skip: null, upNext: null, status: 'error', statusText: 'Stopped' }))).not.toBeNull();
     });
 
+    it("passes the template's buttons and corners, and leaves out what is not a color or a size", () => {
+        const radii = { button: 9999, chip: 4, row: 6, indicator: 12, panel: 16 };
+        const theme = { ...chrome.theme, accentLit: '#ffc060', onAccent: '#1a1207', button: { fill: '#222233' }, radii };
+        const state = asIpc(chrome) as Record<string, IpcValue>;
+        expect(chromeStateFrom(asIpc({ ...chrome, theme }))?.theme).toEqual(theme);
+        expect(chromeStateFrom({ ...state, theme: { ...theme, button: { fill: 'red' }, radii: { ...radii, panel: 'big' } } })?.theme)
+            .toEqual({ ...chrome.theme, accentLit: '#ffc060', onAccent: '#1a1207', button: {} });
+    });
+
     it('offers Keep watching only when the web client says the episode is still playing', () => {
         const olderUpNext = { title: 'Shatter the Moon', subtitle: null, countdownSeconds: 8 };
         expect(chromeStateFrom({ ...asIpc(chrome) as Record<string, IpcValue>, upNext: olderUpNext })?.upNext?.dismissible).toBe(false);

@@ -7,6 +7,7 @@ import type { ConnectFlow } from './connectFlow';
 import { browserAddressFrom } from './externalLinks';
 import { settingsPatchFrom, type DesktopSettingsStore } from './desktopSettings';
 import type { FileLogger } from './logger';
+import { lookFrom, type LookStore } from './look';
 import type { MpvBinary } from './mpvDiscovery';
 import type { PageAccess } from './navigation';
 import type { Player } from './player';
@@ -26,6 +27,7 @@ export interface BridgeContext {
     servers: ServerStore;
     settings: DesktopSettingsStore;
     connect: ConnectFlow;
+    look: LookStore;
     player: Player;
     mpv: () => MpvBinary | null;
     logger: FileLogger;
@@ -78,7 +80,7 @@ export function registerBridge(context: BridgeContext): void {
                 mpv: context.player.status(),
             }
             : access === 'shell'
-                ? { kind: 'shell', shellVersion: context.shellVersion, channel: context.channel }
+                ? { kind: 'shell', shellVersion: context.shellVersion, channel: context.channel, look: context.look.get() }
                 : { kind: 'none' };
         event.returnValue = init;
     });
@@ -104,6 +106,19 @@ export function registerBridge(context: BridgeContext): void {
         } catch (error: unknown) {
             logger.warn('The browser could not be opened', error);
             return false;
+        }
+    });
+
+    listen(Ipc.setLook, ['server'], look => {
+        const valid = lookFrom(look);
+        if (!valid) {
+            logger.warn('Ignored a look that was not understood');
+            return;
+        }
+        try {
+            if (context.look.set(valid)) window.setCanvas(valid.colors.canvas);
+        } catch (error: unknown) {
+            logger.warn('Could not save the look', error);
         }
     });
 

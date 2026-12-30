@@ -22,6 +22,7 @@ export interface WindowManagerOptions {
     devRendererUrl: string | null;
     rendererFolder: string;
     devTools: boolean;
+    canvas: string;
     servers: ServerStore;
     trust: CertTrust;
     logger: FileLogger;
@@ -51,7 +52,7 @@ export class WindowManager {
             autoHideMenuBar: true,
             minWidth: MIN_WIDTH,
             minHeight: MIN_HEIGHT,
-            backgroundColor: '#08080b',
+            backgroundColor: this.options.canvas,
             ...(placed ? { x: placed.x, y: placed.y, width: placed.width, height: placed.height } : { width: 1600, height: 900 }),
             webPreferences: {
                 preload: this.options.preload,
@@ -149,6 +150,10 @@ export class WindowManager {
     toggleFullScreen(): void {
         const window = this.window;
         if (window) window.setFullScreen(!window.isFullScreen());
+    }
+
+    setCanvas(color: string): void {
+        this.window?.setBackgroundColor(color);
     }
 
     hideForPlayback(): void {

@@ -43,16 +43,41 @@ local function luminance(hex)
     return (0.2126 * tonumber(r, 16) + 0.7152 * tonumber(g, 16) + 0.0722 * tonumber(b, 16)) / 255
 end
 
+local function is_hex(value)
+    return type(value) == "string" and value:match("^#%x%x%x%x%x%x$") ~= nil
+end
+
+local DEFAULT_RADII = { button = 10, chip = 4, row = 6, indicator = 12, panel = 16 }
+
+function M.radii(theme)
+    local given = theme and theme.radii
+    local radii = {}
+    for name, fallback in pairs(DEFAULT_RADII) do
+        local value = type(given) == "table" and given[name] or nil
+        radii[name] = type(value) == "number" and value >= 0 and value or fallback
+    end
+    return radii
+end
+
 function M.palette(theme, hdr)
     local cap = hdr and 0.8 or 1
     local accent = theme and theme.accent or ""
+    local button = theme and theme.button or {}
+    local contrast = luminance(accent ~= "" and accent or "#f59e0b") > 0.55 and "#0b0b0f" or "#ffffff"
+    local on_accent = is_hex(theme and theme.onAccent) and theme.onAccent or contrast
     return {
         accent = draw.bgr(accent, "#f59e0b"),
-        on_accent = luminance(accent ~= "" and accent or "#f59e0b") > 0.55 and draw.bgr("#0b0b0f", "#0b0b0f") or draw.bgr("#ffffff", "#ffffff", cap),
+        accent_lit = draw.bgr(is_hex(theme and theme.accentLit) and theme.accentLit or accent, "#f59e0b"),
+        on_accent = draw.bgr(on_accent, contrast, luminance(on_accent) > 0.55 and cap or 1),
+        button_fill = is_hex(button.fill) and draw.bgr(button.fill, "#16161d") or nil,
+        button_text = is_hex(button.text) and draw.bgr(button.text, "#f4f4f6", cap) or nil,
+        button_lit = is_hex(button.highlight) and draw.bgr(button.highlight, "#f59e0b") or nil,
+        button_lit_text = is_hex(button.highlightText) and draw.bgr(button.highlightText, "#0b0b0f", cap) or nil,
         surface = draw.bgr(theme and theme.surface, "#16161d"),
         text = draw.bgr(theme and theme.text, "#f4f4f6", cap),
         muted = draw.bgr(theme and theme.textMuted, "#9a9aa8", cap),
         info = draw.bgr("#60a5fa", "#60a5fa", cap),
+        on_video = draw.bgr(luminance(theme and theme.text) >= 0.5 and theme and theme.text or nil, "#f4f4f6", cap),
         shade = draw.bgr("#000000", "#000000"),
     }
 end
@@ -73,7 +98,11 @@ Frame.__index = Frame
 
 local function new_frame(s)
     local u = math.min(s.width / 1920, s.height / 1080)
-    return setmetatable({ s = s, u = u, out = {}, hits = {}, rows = {}, colors = M.palette(s.chrome and s.chrome.theme, s.hdr) }, Frame)
+    return setmetatable({ s = s, u = u, out = {}, hits = {}, rows = {}, colors = M.palette(s.chrome and s.chrome.theme, s.hdr), radii = M.radii(s.chrome and s.chrome.theme) }, Frame)
+end
+
+function Frame:radius(name)
+    return self.radii[name] * self.u
 end
 
 function Frame:hit(id, x1, y1, x2, y2, row)
@@ -92,25 +121,29 @@ function Frame:icon_button(id, name, cx, cy, size, row, options)
     local opts = options or {}
     local radius = size / 2 + 8 * self.u
     local disabled = opts.disabled
-    if self:lit(id) and not disabled then
-        draw.circle(self.out, cx, cy, radius, self.colors.accent, 0.28)
+    local lit = self:lit(id) and not disabled
+    if lit then
+        draw.circle(self.out, cx, cy, radius, self.colors.accent, 1)
     end
-    draw.icon(self.out, name, cx, cy, size, opts.color or self.colors.text, disabled and 0.3 or 1)
+    draw.icon(self.out, name, cx, cy, size, lit and self.colors.on_accent or opts.color or self.colors.on_video, disabled and 0.3 or 1)
     if not disabled then
         self:hit(id, cx - radius, cy - radius, cx + radius, cy + radius, row)
     end
 end
 
 function Frame:button(id, label, x1, y1, x2, y2, primary, row)
-    local u = self.u
+    local u, c = self.u, self.colors
     local lit = self:lit(id)
+    local fill, opacity, ink
     if primary then
-        draw.rect(self.out, x1, y1, x2, y2, (y2 - y1) / 2, self.colors.accent, lit and 1 or 0.92)
-        draw.text(self.out, (x1 + x2) / 2, (y1 + y2) / 2, label, 16 * u, self.colors.on_accent, 1, { weight = 600 })
+        fill, opacity, ink = lit and c.accent_lit or c.accent, lit and 1 or 0.92, c.on_accent
+    elseif lit then
+        fill, opacity, ink = c.button_lit or c.accent, 1, c.button_lit_text or c.on_accent
     else
-        draw.rect(self.out, x1, y1, x2, y2, (y2 - y1) / 2, lit and self.colors.accent or self.colors.text, lit and 0.3 or 0.14)
-        draw.text(self.out, (x1 + x2) / 2, (y1 + y2) / 2, label, 16 * u, self.colors.text, 1, { weight = 600 })
+        fill, opacity, ink = c.button_fill or c.text, c.button_fill and 1 or 0.14, c.button_text or c.text
     end
+    draw.rect(self.out, x1, y1, x2, y2, self:radius("button"), fill, opacity)
+    draw.text(self.out, (x1 + x2) / 2, (y1 + y2) / 2, label, 16 * u, ink, 1, { weight = 600 })
     self:hit(id, x1, y1, x2, y2, row)
 end
 
@@ -144,9 +177,9 @@ function Frame:header()
     local title = chrome.title ~= "" and chrome.title or s.media_title
     local centre = s.width / 2
     local width = s.width - 2 * (PAD + 96) * u
-    draw.text(self.out, centre, 54 * u, truncate(title, 26 * u, 600, width), 26 * u, c.text, 1, { weight = 600, shadow = 2 * u })
+    draw.text(self.out, centre, 54 * u, truncate(title, 26 * u, 600, width), 26 * u, c.on_video, 1, { weight = 600, shadow = 2 * u })
     if chrome.subtitle then
-        draw.text(self.out, centre, 88 * u, truncate(chrome.subtitle, 18 * u, 400, width), 18 * u, c.text, 0.78, { shadow = 2 * u })
+        draw.text(self.out, centre, 88 * u, truncate(chrome.subtitle, 18 * u, 400, width), 18 * u, c.on_video, 0.78, { shadow = 2 * u })
     end
 
     local chips = chips_of(chrome)
@@ -162,7 +195,7 @@ function Frame:header()
     local x = centre - total / 2
     local y1, y2 = 112 * u, 136 * u
     for index, chip in ipairs(chips) do
-        draw.rect(self.out, x, y1, x + widths[index], y2, 6 * u, c.surface, 0.72)
+        draw.rect(self.out, x, y1, x + widths[index], y2, self:radius("chip"), c.surface, 0.72)
         draw.text(self.out, x + widths[index] / 2, (y1 + y2) / 2, chip, size, c.text, 1, { weight = 600 })
         x = x + widths[index] + gap
     end
@@ -182,9 +215,9 @@ function Frame:seek_bar()
     local lit = self:lit("seek") or s.scrub ~= nil
     local half = (lit and 5 or 3) * u
 
-    draw.text(self.out, PAD * u, y, clock(position), 18 * u, c.text, 1, { align = 4, weight = 500 })
-    draw.text(self.out, s.width - PAD * u, y, clock(duration), 18 * u, c.text, 1, { align = 6, weight = 500 })
-    draw.rect(self.out, x1, y - half, x2, y + half, half, c.text, 0.22)
+    draw.text(self.out, PAD * u, y, clock(position), 18 * u, c.on_video, 1, { align = 4, weight = 500 })
+    draw.text(self.out, s.width - PAD * u, y, clock(duration), 18 * u, c.on_video, 1, { align = 6, weight = 500 })
+    draw.rect(self.out, x1, y - half, x2, y + half, half, c.on_video, 0.22)
 
     if duration > 0 then
         local function at(seconds)
@@ -197,13 +230,13 @@ function Frame:seek_bar()
             local tx = at(pointed.position)
             local label = clock(pointed.position)
             local width = draw.text_width(label, 14 * u, 600) + 16 * u
-            draw.rect(self.out, tx - width / 2, y - 26 * u, tx + width / 2, y - 6 * u, 6 * u, c.surface, 0.85)
+            draw.rect(self.out, tx - width / 2, y - 26 * u, tx + width / 2, y - 6 * u, self:radius("chip"), c.surface, 0.85)
             draw.text(self.out, tx, y - 16 * u, label, 14 * u, c.text, 1, { weight = 600 })
         end
         for _, marker in ipairs(s.chrome and s.chrome.markers or {}) do
             local strong = MARKER_STRONG[marker.kind]
             local mx1, mx2 = at(marker.start), math.max(at(marker["end"]), at(marker.start) + 2 * u)
-            draw.rect(self.out, mx1, y - half, mx2, y + half, 0, strong and c.info or c.text, strong and 0.5 or 0.35)
+            draw.rect(self.out, mx1, y - half, mx2, y + half, 0, strong and c.info or c.on_video, strong and 0.5 or 0.35)
         end
         if lit then
             draw.circle(self.out, px, y, 9 * u, c.accent, 1)
@@ -223,15 +256,15 @@ function Frame:controls()
         self:icon_button("previous", "previous", centre - 232 * u, y, 22 * u, 3, { disabled = not chrome.canPlayPrevious })
     end
     self:icon_button("skip-back", "skip-back", centre - 112 * u, y, 36 * u, 3)
-    draw.text(self.out, centre - 112 * u, y + 3 * u, M.seconds_text(M.skip_seconds(chrome, "back")), 10 * u, c.text, 1, { weight = 700 })
+    draw.text(self.out, centre - 112 * u, y + 3 * u, M.seconds_text(M.skip_seconds(chrome, "back")), 10 * u, self:lit("skip-back") and c.on_accent or c.on_video, 1, { weight = 700 })
 
     local playLit = self:lit("play")
-    draw.circle(self.out, centre, y, 32 * u, c.accent, playLit and 1 or 0.94)
+    draw.circle(self.out, centre, y, 32 * u, playLit and c.accent_lit or c.accent, playLit and 1 or 0.94)
     draw.icon(self.out, s.paused and "play" or "pause", centre + (s.paused and 2 * u or 0), y, 28 * u, c.on_accent, 1)
     self:hit("play", centre - 32 * u, y - 32 * u, centre + 32 * u, y + 32 * u, 3)
 
     self:icon_button("skip-forward", "skip-forward", centre + 112 * u, y, 36 * u, 3)
-    draw.text(self.out, centre + 112 * u, y + 3 * u, M.seconds_text(M.skip_seconds(chrome, "forward")), 10 * u, c.text, 1, { weight = 700 })
+    draw.text(self.out, centre + 112 * u, y + 3 * u, M.seconds_text(M.skip_seconds(chrome, "forward")), 10 * u, self:lit("skip-forward") and c.on_accent or c.on_video, 1, { weight = 700 })
     if episode then
         self:icon_button("next", "next", centre + 232 * u, y, 22 * u, 3, { disabled = not chrome.canPlayNext })
     end
@@ -243,7 +276,7 @@ function Frame:controls()
     if s.volume_open then
         local sx2 = x - 30 * u
         local sx1 = sx2 - 110 * u
-        draw.rect(self.out, sx1, y - 3 * u, sx2, y + 3 * u, 3 * u, c.text, 0.22)
+        draw.rect(self.out, sx1, y - 3 * u, sx2, y + 3 * u, 3 * u, c.on_video, 0.22)
         local level = s.mute and 0 or math.max(0, math.min(1, s.volume / 100))
         draw.rect(self.out, sx1, y - 3 * u, sx1 + (sx2 - sx1) * level, y + 3 * u, 3 * u, c.accent, 1)
         draw.circle(self.out, sx1 + (sx2 - sx1) * level, y, 7 * u, c.accent, 1)
@@ -278,7 +311,7 @@ function Frame:skip_chip()
     local x2, y2 = s.width - 48 * u, seekY - 40 * u
     local x1, y1 = x2 - width, y2 - 56 * u
     local lit = self:lit("skip")
-    draw.rect(self.out, x1, y1, x2, y2, 8 * u, c.accent, lit and 1 or 0.94)
+    draw.rect(self.out, x1, y1, x2, y2, self:radius("button"), lit and c.accent_lit or c.accent, lit and 1 or 0.94)
     draw.text(self.out, x1 + 24 * u, (y1 + y2) / 2, skip.label, 18 * u, c.on_accent, 1, { align = 4, weight = 600 })
     draw.icon(self.out, "next", x2 - 30 * u, (y1 + y2) / 2, 20 * u, c.on_accent, 1)
     self:hit("skip", x1, y1, x2, y2, 4)
@@ -306,7 +339,7 @@ function Frame:up_next()
     local _, _, seekY = self:seek_geometry()
     local x2, y2 = s.width - 48 * u, seekY - 40 * u
     local x1, y1 = x2 - width, y2 - 210 * u
-    draw.rect(self.out, x1, y1, x2, y2, 16 * u, c.surface, 0.94)
+    draw.rect(self.out, x1, y1, x2, y2, self:radius("panel"), c.surface, 0.94)
     self:hit("card", x1, y1, x2, y2)
     draw.text(self.out, x1 + 24 * u, y1 + 30 * u, "UP NEXT", 12 * u, c.muted, 1, { align = 4, weight = 700 })
     draw.text(self.out, x1 + 24 * u, y1 + 64 * u, truncate(card.title, 22 * u, 600, width - 48 * u), 22 * u, c.text, 1, { align = 4, weight = 600 })
@@ -362,10 +395,10 @@ function Frame:panel()
     end
     local x2, y1 = s.width - PAD * u, (PAD + 72) * u
     local x1, y2 = x2 - 470 * u, s.height - 200 * u
-    draw.rect(self.out, x1, y1, x2, y2, 16 * u, c.surface, 0.96)
+    draw.rect(self.out, x1, y1, x2, y2, self:radius("panel"), c.surface, 0.96)
     self:hit("card", x1, y1, x2, y2)
     draw.text(self.out, x1 + 28 * u, y1 + 40 * u, PANEL_TITLES[s.panel], 22 * u, c.text, 1, { align = 4, weight = 600 })
-    self:icon_button("panel-close", "close", x2 - 40 * u, y1 + 40 * u, 20 * u, 1)
+    self:icon_button("panel-close", "close", x2 - 40 * u, y1 + 40 * u, 20 * u, 1, { color = c.text })
 
     local y = y1 + 84 * u
     local row = 10
@@ -388,16 +421,17 @@ function Frame:panel()
         else
             local height = (item.detail and 58 or 44) * u
             local ry1, ry2 = y, y + height
-            if self:lit(item.id) or item.selected then
-                draw.rect(self.out, x1 + 12 * u, ry1, x2 - 12 * u, ry2, 10 * u, c.accent, self:lit(item.id) and 0.3 or 0.16)
+            local lit = self:lit(item.id)
+            if lit or item.selected then
+                draw.rect(self.out, x1 + 12 * u, ry1, x2 - 12 * u, ry2, self:radius("row"), c.accent, lit and 1 or 0.16)
             end
             if item.selected then
-                draw.circle(self.out, x1 + 34 * u, (ry1 + ry2) / 2, 5 * u, c.accent, 1)
+                draw.circle(self.out, x1 + 34 * u, (ry1 + ry2) / 2, 5 * u, lit and c.on_accent or c.accent, 1)
             end
             local textY = item.detail and ry1 + 20 * u or (ry1 + ry2) / 2
-            draw.text(self.out, x1 + 54 * u, textY, truncate(item.label, 17 * u, 500, 370 * u), 17 * u, c.text, 1, { align = 4, weight = item.selected and 600 or 500 })
+            draw.text(self.out, x1 + 54 * u, textY, truncate(item.label, 17 * u, 500, 370 * u), 17 * u, lit and c.on_accent or c.text, 1, { align = 4, weight = item.selected and 600 or 500 })
             if item.detail then
-                draw.text(self.out, x1 + 54 * u, ry1 + 42 * u, truncate(item.detail, 14 * u, 400, 370 * u), 14 * u, c.muted, 1, { align = 4 })
+                draw.text(self.out, x1 + 54 * u, ry1 + 42 * u, truncate(item.detail, 14 * u, 400, 370 * u), 14 * u, lit and c.on_accent or c.muted, 1, { align = 4 })
             end
             self:hit(item.id, x1 + 12 * u, ry1, x2 - 12 * u, ry2, row)
             row = row + 1
@@ -412,7 +446,7 @@ function Frame:spinner()
     for index = 0, 7 do
         local angle = s.spin + index * math.pi / 4
         local opacity = 0.15 + 0.85 * (index / 7)
-        draw.circle(self.out, cx + math.cos(angle) * r, cy + math.sin(angle) * r, 5 * u, c.text, opacity)
+        draw.circle(self.out, cx + math.cos(angle) * r, cy + math.sin(angle) * r, 5 * u, c.on_video, opacity)
     end
 end
 
@@ -420,7 +454,7 @@ function Frame:error_card()
     local s, u, c = self.s, self.u, self.colors
     local x1, x2 = s.width / 2 - 340 * u, s.width / 2 + 340 * u
     local y1, y2 = s.height / 2 - 110 * u, s.height / 2 + 110 * u
-    draw.rect(self.out, x1, y1, x2, y2, 16 * u, c.surface, 0.96)
+    draw.rect(self.out, x1, y1, x2, y2, self:radius("panel"), c.surface, 0.96)
     self:hit("card", x1, y1, x2, y2)
     draw.text(self.out, s.width / 2, y1 + 50 * u, "The video stopped", 22 * u, c.text, 1, { weight = 600 })
     draw.text(self.out, s.width / 2, y1 + 96 * u, truncate(s.chrome and s.chrome.statusText, 16 * u, 400, 620 * u), 16 * u, c.muted, 1)
@@ -439,7 +473,7 @@ function Frame:indicator()
         draw.icon(self.out, shown.icon, cx + (shown.icon == "play" and 3 * u or 0), cy, 40 * u, c.text, 1)
     else
         local width = draw.text_width(shown.text, 22 * u, 600) + 48 * u
-        draw.rect(self.out, cx - width / 2, cy - 30 * u, cx + width / 2, cy + 30 * u, 30 * u, c.surface, 0.7)
+        draw.rect(self.out, cx - width / 2, cy - 30 * u, cx + width / 2, cy + 30 * u, self:radius("indicator"), c.surface, 0.7)
         draw.text(self.out, cx, cy, shown.text, 22 * u, c.text, 1, { weight = 600 })
     end
 end

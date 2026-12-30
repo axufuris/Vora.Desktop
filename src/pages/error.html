@@ -9,7 +9,16 @@
 </head>
 <body>
     <main class="panel">
-        <img class="logo" src="./assets/vora-logo.svg" alt="Vora">
+        <svg class="logo" role="img" aria-label="Vora" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 88" fill="none">
+            <defs>
+                <linearGradient id="vora-logo-v" x1="0.1" y1="0" x2="0.55" y2="1">
+                    <stop offset="0" class="logo-top" />
+                    <stop offset="1" class="logo-bottom" />
+                </linearGradient>
+            </defs>
+            <path d="M8 14 L22 14 L40 50 L58 14 L72 14 L40 78 Z" fill="url(#vora-logo-v)" />
+            <text x="58" y="68" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-weight="900" font-size="64" class="logo-text" letter-spacing="-2.5">ora</text>
+        </svg>
         <h1 id="title"></h1>
         <p id="message"></p>
         <span id="address" class="address"></span>
