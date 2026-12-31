@@ -29,7 +29,7 @@ export interface BridgeContext {
     connect: ConnectFlow;
     look: LookStore;
     player: Player;
-    mpv: () => MpvBinary | null;
+    mpv: () => Promise<MpvBinary | null>;
     logger: FileLogger;
 }
 
@@ -85,13 +85,14 @@ export function registerBridge(context: BridgeContext): void {
         event.returnValue = init;
     });
 
-    handle(Ipc.capabilities, 'server', (): DesktopCapabilities => {
+    handle(Ipc.capabilities, 'server', async (): Promise<DesktopCapabilities> => {
+        const binary = await context.mpv();
         const browserWindow = window.browserWindow;
         const display = browserWindow ? screen.getDisplayMatching(browserWindow.getBounds()) : screen.getPrimaryDisplay();
         return desktopCapabilities({
             width: Math.round(display.size.width * display.scaleFactor),
             height: Math.round(display.size.height * display.scaleFactor),
-        }, context.mpv());
+        }, binary);
     });
 
     handle(Ipc.openExternal, 'server', async (url): Promise<boolean> => {
