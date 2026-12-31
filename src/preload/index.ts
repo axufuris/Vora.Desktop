@@ -9,13 +9,19 @@ function subscribe<T>(channel: string, handler: (payload: T) => void): () => voi
 }
 
 function desktopBridge(init: Extract<PageInit, { kind: 'server' }>): VoraDesktopBridge {
+    // The answer can arrive before the page asks for changes, so the last one is kept for it.
+    let latestMpv: MpvStatus | null = null;
+    subscribe<MpvStatus>(Ipc.mpvChanged, status => { latestMpv = status; });
     return {
         bridgeVersion: init.bridgeVersion,
         shellVersion: init.shellVersion,
         channel: init.channel,
         platform: init.platform,
         mpv: init.mpv,
-        onMpvChanged: handler => subscribe<MpvStatus>(Ipc.mpvChanged, handler),
+        onMpvChanged: handler => {
+            if (latestMpv) handler(latestMpv);
+            return subscribe<MpvStatus>(Ipc.mpvChanged, handler);
+        },
         capabilities: () => ipcRenderer.invoke(Ipc.capabilities),
         openExternal: url => ipcRenderer.invoke(Ipc.openExternal, url),
         setLook: look => ipcRenderer.send(Ipc.setLook, look),

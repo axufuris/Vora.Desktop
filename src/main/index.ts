@@ -186,7 +186,10 @@ async function start(): Promise<void> {
     app.on('will-quit', () => player.dispose());
     pauseWhenAway(powerMonitor, player, message => logger.info(message));
 
-    registerBridge({ shellVersion: app.getVersion(), channel, platform, window, servers, settings, connect, look, player, mpv: () => mpv.binary, logger });
+    // Looking for mpv can take seconds after a restart, so the page loads meanwhile.
+    const firstMpvCheck = checkMpv().catch((error: unknown) => logger.warn('Could not look for mpv', error));
+
+    registerBridge({ shellVersion: app.getVersion(), channel, platform, window, servers, settings, connect, look, player, mpv: () => firstMpvCheck.then(() => mpv.binary), logger });
 
     let updater: Updater | null = null;
     const setMenu = (updateReady: string | null) => Menu.setApplicationMenu(buildMenu({
@@ -207,8 +210,6 @@ async function start(): Promise<void> {
         if (mpv.status.available || player.isPlaying || Date.now() - lastMpvCheck < MPV_RECHECK_MS) return;
         checkMpv().catch((error: unknown) => logger.warn('Could not look for mpv again', error));
     });
-    await checkMpv().catch((error: unknown) => logger.warn('Could not look for mpv', error));
-
     const last = servers.last();
     if (devServerUrl) window.showServer({ id: 'dev', url: devServerUrl, name: 'Vora (development)', lastUsedAt: new Date().toISOString() });
     else if (last) window.showServer(last);
