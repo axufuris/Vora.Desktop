@@ -53,6 +53,9 @@ which comes back when mpv closes.
       auto-skip is the controller's, so it needs nothing here
 - [x] Up-next card when the episode ends: next title and episode line, countdown,
       Play now, Cancel (`play-next`, `cancel-up-next`)
+- [x] The full Up next screen with every row (collections, director, similar) once a video
+      has finished and nothing starts by itself: Vora.Web closes the player and shows its own
+      screen in the app window (`DesktopPlaybackHost`), so nothing is drawn in Lua
 - [x] Keep watching on the up-next card while the episode is still playing
       (`upNext.dismissible`): `dismiss-up-next` hides the card, its countdown and the
       chrome until the episode finishes, when the card comes back with a fresh countdown.
