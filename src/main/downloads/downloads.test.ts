@@ -290,10 +290,11 @@ describe('the profile PIN without the server', () => {
 });
 
 describe('what the page may ask for', () => {
-    it('takes addresses under the server’s API and covers from safe sites only', () => {
+    it('takes addresses under the server’s API and covers and episodes from other sites, never from the home network over http', () => {
         expect(filesFrom([{ ...file() }], origin)[0].url).toBe('/api/downloads/file/part-0.mp3');
         expect(filesFrom([{ ...file(), url: 'https://covers.example.com/a.jpg' }], origin)[0].url).toBe('https://covers.example.com/a.jpg');
-        for (const url of ['file:///C:/secret', '//evil.example.com/api/a', '/api/../admin', 'http://10.0.0.1/a.jpg', '/other', 'https://me:pw@evil.example.com/a']) {
+        expect(filesFrom([{ ...file(), url: 'http://talk.example.com/1.mp3' }], origin)[0].url).toBe('http://talk.example.com/1.mp3');
+        for (const url of ['http://localhost/a.mp3', 'http://nas/a.mp3', 'http://nas.local/a.mp3', 'http://0x7f.1/a.mp3', 'http://[::1]/a.mp3', 'file:///C:/secret', '//evil.example.com/api/a', '/api/../admin', 'http://10.0.0.1/a.jpg', '/other', 'https://me:pw@evil.example.com/a']) {
             expect(() => filesFrom([{ ...file(), url }], origin), url).toThrow();
         }
     });

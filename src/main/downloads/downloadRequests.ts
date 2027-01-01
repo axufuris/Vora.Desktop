@@ -12,6 +12,8 @@ const KEY = /^[a-z0-9][a-z0-9-]{0,79}$/i;
 const FILE_NAME = /^[a-z0-9][a-z0-9 ._()-]{0,119}$/i;
 const TEXT_NAME = /^[a-z][a-z0-9-]{0,39}\.json$/;
 const APP_FILE = /^\/[a-z0-9_-][a-z0-9 ._/-]{0,200}$/i;
+const PUBLIC_NAME = /^([a-z0-9_-]+\.)+[a-z][a-z0-9-]*[a-z0-9]$/i;
+const HOME_NAME = /\.(local|localhost|localdomain|internal|intranet|lan|home|corp|arpa)$/i;
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
 
 export class NotUnderstood extends Error {
@@ -52,8 +54,10 @@ export function limitFrom(value: IpcValue): number | null {
     return Math.floor(value);
 }
 
+const isPublicName = (host: string): boolean => PUBLIC_NAME.test(host) && !HOME_NAME.test(host);
+
 function addressOn(origin: string, value: IpcValue): string {
-    if (typeof value !== 'string' || value.length > MAX_URL || !/^(\/api\/|https:\/\/)/.test(value)) throw new NotUnderstood();
+    if (typeof value !== 'string' || value.length > MAX_URL || !/^(\/api\/|https?:\/\/)/.test(value)) throw new NotUnderstood();
     let url: URL;
     try {
         url = new URL(value, origin);
@@ -61,7 +65,7 @@ function addressOn(origin: string, value: IpcValue): string {
         throw new NotUnderstood();
     }
     if (url.origin !== origin) {
-        if (value.startsWith('/') || url.protocol !== 'https:' || url.username || url.password) throw new NotUnderstood();
+        if (value.startsWith('/') || url.username || url.password || (url.protocol !== 'https:' && !isPublicName(url.hostname))) throw new NotUnderstood();
         return url.href;
     }
     if (!url.pathname.startsWith('/api/')) throw new NotUnderstood();

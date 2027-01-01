@@ -20,7 +20,7 @@ export interface TransferRequest {
 export type TransferResult = { kind: 'done' } | { kind: 'address' } | { kind: 'connection' } | { kind: 'refused'; status: number };
 
 const EXPIRED = new Set([401, 403, 404, 410]);
-const MEDIA = /^(image|audio|video)\//i;
+const MEDIA = /^((image|audio|video)\/|(application|binary)\/octet-stream)/i;
 const TRY_LATER = new Set([408, 429, 500, 502, 503, 504]);
 
 export class DiskFull extends Error {}
