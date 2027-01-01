@@ -323,6 +323,24 @@ describe('what the page may ask for', () => {
     });
 });
 
+it('forgets the texts and the PIN of whoever is removed', async () => {
+    const store = new DownloadStore(root, origin);
+    store.writeText(PROFILE, null, 'progress.json', '{}');
+    store.writeText(OTHER, null, 'progress.json', '{}');
+    store.writeText(null, null, 'device.json', '{}');
+    const pins = new ProfilePins(root);
+    await pins.remember(PROFILE, '1234');
+
+    store.removeProfile(PROFILE);
+    expect(store.readText(PROFILE, null, 'progress.json')).toBeNull();
+    expect(store.readText(OTHER, null, 'progress.json')).toBe('{}');
+
+    store.removeAll();
+    pins.forgetAll();
+    expect([store.readText(OTHER, null, 'progress.json'), store.readText(null, null, 'device.json')]).toEqual([null, null]);
+    expect(await new ProfilePins(root).check(PROFILE, '1234')).toEqual({ kind: 'unknown' });
+});
+
 it('keeps downloads on this computer, outside the folder that roams', () => {
     expect(downloadsFolder('win32', 'Vora', { LOCALAPPDATA: 'L' }, 'H', (...parts) => parts.join('/'))).toBe('L/Vora/downloads');
     expect(downloadsFolder('linux', 'Vora', {}, 'H', (...parts) => parts.join('/'))).toBe('H/.local/share/Vora/downloads');

@@ -55,6 +55,11 @@ export class ProfilePins {
         this.write();
     }
 
+    forgetAll(): void {
+        this.pins.clear();
+        this.write();
+    }
+
     async check(profileId: string, pin: string): Promise<PinAnswer> {
         const saved = this.pins.get(profileId);
         if (!saved) return { kind: 'unknown' };

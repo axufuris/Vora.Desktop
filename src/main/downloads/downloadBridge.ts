@@ -20,8 +20,14 @@ export function registerDownloads(handle: Handle, downloads: Downloads, fetcher:
     handle(Ipc.downloadsPause, (profileId, key) => manager().pause(profileIdFrom(profileId), keyFrom(key)));
     handle(Ipc.downloadsResume, (profileId, key) => manager().resume(profileIdFrom(profileId), keyFrom(key)));
     handle(Ipc.downloadsRemove, (profileId, key) => manager().remove(profileIdFrom(profileId), keyFrom(key)));
-    handle(Ipc.downloadsRemoveProfile, profileId => manager().removeProfile(profileIdFrom(profileId)));
-    handle(Ipc.downloadsRemoveAll, () => manager().removeAll());
+    handle(Ipc.downloadsRemoveProfile, async profileId => {
+        await downloads.current().pins.remember(profileIdFrom(profileId), null);
+        await manager().removeProfile(profileIdFrom(profileId));
+    });
+    handle(Ipc.downloadsRemoveAll, () => {
+        downloads.current().pins.forgetAll();
+        return manager().removeAll();
+    });
     handle(Ipc.downloadsReadText, (profileId, key, name) => store().readText(orNull(profileId, profileIdFrom), orNull(key, keyFrom), textNameFrom(name)));
     handle(Ipc.downloadsWriteText, (profileId, key, name, text) =>
         store().writeText(orNull(profileId, profileIdFrom), orNull(key, keyFrom), textNameFrom(name), textFrom(text)));

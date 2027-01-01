@@ -94,17 +94,17 @@ export class DownloadStore {
 
     remove(record: Pick<DownloadRecord, 'profileId' | 'key'>): void {
         this.records.delete(this.idOf(record.profileId, record.key));
-        rmSync(this.folderOf(record), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        this.empty(this.folderOf(record));
     }
 
     removeProfile(profileId: string): void {
         for (const record of this.of(profileId)) this.records.delete(this.idOf(profileId, record.key));
-        rmSync(join(this.profilesFolder, profileId), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        for (const folder of [join(this.profilesFolder, profileId), this.textFolder(profileId, null)]) this.empty(folder);
     }
 
     removeAll(): void {
         this.records.clear();
-        rmSync(this.profilesFolder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        for (const folder of [this.profilesFolder, join(this.folder, TEXTS)]) this.empty(folder);
     }
 
     pathOf(record: Pick<DownloadRecord, 'profileId' | 'key'>, file: StoredFile): string {
@@ -160,6 +160,10 @@ export class DownloadStore {
             totalBytes: this.totalBytes(record),
             files: record.files.map(file => file.name),
         };
+    }
+
+    private empty(folder: string): void {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
 
     private get profilesFolder(): string {
