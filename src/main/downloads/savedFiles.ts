@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import type { JsonValue } from '../values';
 import { isRecord } from '../values';
-import type { DownloadStore } from './downloadStore';
+import type { DownloadRecord, DownloadStore, StoredFile } from './downloadStore';
 import { ZipArchive } from './zipArchive';
 
 export const SAVED_PREFIX = '/vora-saved/';
@@ -92,12 +92,22 @@ export class SavedFiles {
         });
     }
 
-    private async find([profileId, key, encodedName, ...inside]: string[]): Promise<Body | null> {
+    pathOf(address: string): string | null {
+        const [profileId, key, name, ...inside] = address.slice(SAVED_PREFIX.length).split('/');
+        return inside.length === 0 ? this.saved(profileId, key, name)?.path ?? null : null;
+    }
+
+    private saved(profileId: string, key: string, encodedName?: string): { record: DownloadRecord; file: StoredFile; path: string } | null {
         const name = decoded(encodedName ?? '');
         const record = this.store.find(profileId, key);
-        const file = record?.state === 'saved' ? record.files.find(saved => saved.name === name) : undefined;
-        if (!record || !file) return null;
-        const path = this.store.pathOf(record, file);
+        const file = record?.state === 'saved' ? record.files.find(each => each.name === name) : undefined;
+        return record && file ? { record, file, path: this.store.pathOf(record, file) } : null;
+    }
+
+    private async find([profileId, key, encodedName, ...inside]: string[]): Promise<Body | null> {
+        const saved = this.saved(profileId, key, encodedName);
+        if (!saved) return null;
+        const { record, file, path } = saved;
         if (inside.length === 0) {
             const { size } = await stat(path);
             return { size, contentType: file.contentType ?? 'application/octet-stream', canSkip: true, read: (start, end) => Promise.resolve(createReadStream(path, { start, end })) };

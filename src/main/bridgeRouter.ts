@@ -1,5 +1,5 @@
 import { ipcMain, screen, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import type { DesktopCapabilities, DesktopChannel, DesktopPlatform, DesktopSettings } from '../shared/bridge';
+import type { DesktopCapabilities, DesktopChannel, DesktopPlatform, DesktopSettings, OpenRequest } from '../shared/bridge';
 import { DESKTOP_BRIDGE_VERSION } from '../shared/bridge';
 import { Ipc, type PageInit, type ProbeResult, type SavedServer } from '../shared/shell';
 import { desktopCapabilities } from './capabilities';
@@ -142,15 +142,17 @@ export function registerBridge(context: BridgeContext): void {
         if (problem) throw new Error(problem);
     });
 
+    const withSavedFile = (request: OpenRequest): OpenRequest => ({ ...request, url: context.downloads.playerAddress(request.url) });
+
     handle(Ipc.playerOpen, 'server', (request): Promise<void> => {
         const valid = openRequestFrom(request, window.serverOrigin());
         if (!valid) throw new Error('The Vora player was asked to open something it may not.');
-        return context.player.open(valid);
+        return context.player.open(withSavedFile(valid));
     });
 
     listen(Ipc.playerCommand, ['server'], command => {
         const valid = playerCommandFrom(command, window.serverOrigin());
-        if (valid) context.player.command(valid);
+        if (valid) context.player.command(valid.type === 'load-next' ? { ...valid, request: withSavedFile(valid.request) } : valid);
         else logger.warn('Ignored a player command that was not understood');
     });
 

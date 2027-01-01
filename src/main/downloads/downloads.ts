@@ -64,6 +64,12 @@ export class Downloads {
         await before?.manager.stop();
     }
 
+    playerAddress(address: string): string {
+        const { pathname, origin } = new URL(address);
+        const isSaved = this.active?.origin === origin && pathname.startsWith(SAVED_PREFIX);
+        return (isSaved ? this.active?.files.pathOf(pathname) : null) ?? address;
+    }
+
     startSaving(): void {
         if (!this.isOffline) this.active?.manager.start();
     }

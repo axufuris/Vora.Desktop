@@ -265,6 +265,11 @@ describe('opening Vora without the server', () => {
         expect((await ask('/downloads', { method: 'POST' })).status).toBe(503);
         expect((await ask(`/vora-saved/${PROFILE}/book-1/part-0.mp3`, { headers: { range: 'bytes=0-9' } })).status).toBe(206);
         expect(await (await ask('http://elsewhere.test/a.png')).text()).toBe('elsewhere');
+        const saved = `${origin}/vora-saved/${PROFILE}/book-1/part-0.mp3`;
+        expect(readFileSync(downloads.playerAddress(saved))).toEqual(sound);
+        for (const other of [`${origin}/api/streaming/play/1`, `${origin}/vora-saved/${PROFILE}/book-1/gone.mp3`, `${origin}/vora-saved/${PROFILE}/book-2/part-0.mp3`, 'http://elsewhere.test/vora-saved/a/b/c']) {
+            expect(downloads.playerAddress(other)).toBe(other);
+        }
         downloads.goOnline();
         expect(handlers.size).toBe(0);
         await downloads.open(null);
