@@ -223,6 +223,7 @@ export interface DesktopDownloads {
     checkPin(profileId: string, pin: string): Promise<PinAnswer>;
     saveApp(files: string[]): Promise<void>;
     serverAnswers(): Promise<boolean>;
+    goOffline(): Promise<boolean>;
     goOnline(): void;
     onChange(handler: (change: DownloadChange) => void): () => void;
 }

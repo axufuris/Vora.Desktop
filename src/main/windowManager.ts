@@ -230,6 +230,10 @@ export class WindowManager {
         });
     }
 
+    useDownloads(): boolean {
+        return this.server !== null && this.openOffline(this.server);
+    }
+
     private openOffline(server: SavedServer): boolean {
         if (this.options.downloads.isOffline || !this.options.downloads.goOffline()) return false;
         void this.window?.loadURL(`${server.url}/`).catch(() => undefined);

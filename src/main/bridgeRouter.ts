@@ -173,6 +173,8 @@ export function registerBridge(context: BridgeContext): void {
         return server !== null && (await context.connect.probe(server.url)).kind === 'ok';
     });
 
+    handle(Ipc.downloadsGoOffline, 'server', () => window.useDownloads());
+
     listen(Ipc.downloadsGoOnline, ['server'], () => window.retry());
 
     listen(Ipc.switchServer, ['server', 'shell'], () => window.showConnect());

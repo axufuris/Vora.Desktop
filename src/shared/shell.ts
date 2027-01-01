@@ -69,6 +69,7 @@ export const Ipc = {
     downloadsCheckPin: 'vora:downloads-check-pin',
     downloadsSaveApp: 'vora:downloads-save-app',
     downloadsServerAnswers: 'vora:downloads-server-answers',
+    downloadsGoOffline: 'vora:downloads-go-offline',
     downloadsGoOnline: 'vora:downloads-go-online',
     downloadsChanged: 'vora:downloads-changed',
     switchServer: 'vora:switch-server',

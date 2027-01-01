@@ -60,6 +60,7 @@ function desktopBridge(init: Extract<PageInit, { kind: 'server' }>): VoraDesktop
             checkPin: (profileId, pin) => ipcRenderer.invoke(Ipc.downloadsCheckPin, profileId, pin),
             saveApp: files => ipcRenderer.invoke(Ipc.downloadsSaveApp, files),
             serverAnswers: () => ipcRenderer.invoke(Ipc.downloadsServerAnswers),
+            goOffline: () => ipcRenderer.invoke(Ipc.downloadsGoOffline),
             goOnline: () => ipcRenderer.send(Ipc.downloadsGoOnline),
             onChange: handler => subscribe<DownloadChange>(Ipc.downloadsChanged, handler),
         },
