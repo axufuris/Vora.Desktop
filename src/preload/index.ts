@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { MpvStatus, PlayerEvent, VoraDesktopBridge } from '../shared/bridge';
+import type { DownloadChange, MpvStatus, PlayerEvent, VoraDesktopBridge } from '../shared/bridge';
 import { Ipc, type PageInit, type VoraShellApi } from '../shared/shell';
 
 function subscribe<T>(channel: string, handler: (payload: T) => void): () => void {
@@ -40,6 +40,28 @@ function desktopBridge(init: Extract<PageInit, { kind: 'server' }>): VoraDesktop
         },
         servers: {
             switchServer: () => ipcRenderer.send(Ipc.switchServer),
+        },
+        downloads: {
+            isOffline: init.isOffline,
+            list: profileId => ipcRenderer.invoke(Ipc.downloadsList, profileId),
+            profiles: () => ipcRenderer.invoke(Ipc.downloadsProfiles),
+            space: profileId => ipcRenderer.invoke(Ipc.downloadsSpace, profileId),
+            setLimit: (profileId, limitBytes) => ipcRenderer.invoke(Ipc.downloadsSetLimit, profileId, limitBytes),
+            save: (profileId, key, info, files) => ipcRenderer.invoke(Ipc.downloadsSave, profileId, key, info, files),
+            setInfo: (profileId, key, info) => ipcRenderer.invoke(Ipc.downloadsSetInfo, profileId, key, info),
+            pause: (profileId, key) => ipcRenderer.invoke(Ipc.downloadsPause, profileId, key),
+            resume: (profileId, key) => ipcRenderer.invoke(Ipc.downloadsResume, profileId, key),
+            remove: (profileId, key) => ipcRenderer.invoke(Ipc.downloadsRemove, profileId, key),
+            removeProfile: profileId => ipcRenderer.invoke(Ipc.downloadsRemoveProfile, profileId),
+            removeAll: () => ipcRenderer.invoke(Ipc.downloadsRemoveAll),
+            readText: (profileId, key, name) => ipcRenderer.invoke(Ipc.downloadsReadText, profileId, key, name),
+            writeText: (profileId, key, name, text) => ipcRenderer.invoke(Ipc.downloadsWriteText, profileId, key, name, text),
+            rememberPin: (profileId, pin) => ipcRenderer.invoke(Ipc.downloadsRememberPin, profileId, pin),
+            checkPin: (profileId, pin) => ipcRenderer.invoke(Ipc.downloadsCheckPin, profileId, pin),
+            saveApp: files => ipcRenderer.invoke(Ipc.downloadsSaveApp, files),
+            serverAnswers: () => ipcRenderer.invoke(Ipc.downloadsServerAnswers),
+            goOnline: () => ipcRenderer.send(Ipc.downloadsGoOnline),
+            onChange: handler => subscribe<DownloadChange>(Ipc.downloadsChanged, handler),
         },
     };
 }

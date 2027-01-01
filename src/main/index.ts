@@ -1,14 +1,16 @@
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, dialog, Menu, nativeImage, powerMonitor, session, type BrowserWindow } from 'electron';
+import { app, dialog, Menu, nativeImage, net, powerMonitor, session, type BrowserWindow } from 'electron';
 import type { DesktopChannel, DesktopPlatform, MpvStatus } from '../shared/bridge';
 import { Ipc } from '../shared/shell';
 import { appIdentity } from './appIdentity';
 import { registerBridge } from './bridgeRouter';
 import { CertTrust, fingerprintOf } from './certTrust';
 import { ConnectFlow } from './connectFlow';
+import { Downloads, downloadsFolder } from './downloads/downloads';
 import { DesktopSettingsStore } from './desktopSettings';
+import type { TransferFetcher } from './downloads/fileTransfer';
 import { DEFAULT_CANVAS, LookStore } from './look';
 import { FileLogger } from './logger';
 import { buildMenu } from './menu';
@@ -66,6 +68,16 @@ async function start(): Promise<void> {
     const rendererFolder = join(__dirname, '../renderer');
     const devTools = !app.isPackaged || channel === 'qa';
 
+    const downloadFetcher: TransferFetcher = (url, init) => probe.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' });
+    const downloads = new Downloads({
+        root: downloadsFolder(process.platform, identity.productName, process.env, homedir(), join),
+        fetcher: downloadFetcher,
+        schemes: session.defaultSession.protocol,
+        passOn: request => net.fetch(request, { bypassCustomProtocolHandlers: true }),
+        tell: change => window.sendToServerPage(Ipc.downloadsChanged, change),
+        logger,
+    });
+
     const window = new WindowManager({
         title: identity.productName,
         icon: join(__dirname, '../..', identity.icon),
@@ -78,6 +90,7 @@ async function start(): Promise<void> {
         canvas: look.get()?.colors.canvas ?? DEFAULT_CANVAS,
         servers,
         trust,
+        downloads,
         logger,
     });
 
@@ -189,7 +202,7 @@ async function start(): Promise<void> {
     // Looking for mpv can take seconds after a restart, so the page loads meanwhile.
     const firstMpvCheck = checkMpv().catch((error: unknown) => logger.warn('Could not look for mpv', error));
 
-    registerBridge({ shellVersion: app.getVersion(), channel, platform, window, servers, settings, connect, look, player, mpv: () => firstMpvCheck.then(() => mpv.binary), logger });
+    registerBridge({ shellVersion: app.getVersion(), channel, platform, window, servers, settings, connect, look, player, downloads, downloadFetcher, mpv: () => firstMpvCheck.then(() => mpv.binary), logger });
 
     let updater: Updater | null = null;
     const setMenu = (updateReady: string | null) => Menu.setApplicationMenu(buildMenu({

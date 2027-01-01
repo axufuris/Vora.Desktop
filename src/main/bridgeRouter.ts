@@ -4,6 +4,9 @@ import { DESKTOP_BRIDGE_VERSION } from '../shared/bridge';
 import { Ipc, type PageInit, type ProbeResult, type SavedServer } from '../shared/shell';
 import { desktopCapabilities } from './capabilities';
 import type { ConnectFlow } from './connectFlow';
+import { registerDownloads } from './downloads/downloadBridge';
+import type { Downloads } from './downloads/downloads';
+import type { TransferFetcher } from './downloads/fileTransfer';
 import { browserAddressFrom } from './externalLinks';
 import { settingsPatchFrom, type DesktopSettingsStore } from './desktopSettings';
 import type { FileLogger } from './logger';
@@ -29,6 +32,8 @@ export interface BridgeContext {
     connect: ConnectFlow;
     look: LookStore;
     player: Player;
+    downloads: Downloads;
+    downloadFetcher: TransferFetcher;
     mpv: () => Promise<MpvBinary | null>;
     logger: FileLogger;
 }
@@ -78,6 +83,7 @@ export function registerBridge(context: BridgeContext): void {
                 channel: context.channel,
                 platform: context.platform,
                 mpv: context.player.status(),
+                isOffline: context.downloads.isOffline,
             }
             : access === 'shell'
                 ? { kind: 'shell', shellVersion: context.shellVersion, channel: context.channel, look: context.look.get() }
@@ -161,6 +167,13 @@ export function registerBridge(context: BridgeContext): void {
     });
 
     handle(Ipc.playerClose, 'server', (): Promise<void> => context.player.close());
+
+    registerDownloads((channel, handler) => handle(channel, 'server', handler), context.downloads, context.downloadFetcher, async () => {
+        const server = window.currentServer;
+        return server !== null && (await context.connect.probe(server.url)).kind === 'ok';
+    });
+
+    listen(Ipc.downloadsGoOnline, ['server'], () => window.retry());
 
     listen(Ipc.switchServer, ['server', 'shell'], () => window.showConnect());
 
