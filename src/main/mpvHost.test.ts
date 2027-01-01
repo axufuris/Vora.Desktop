@@ -374,6 +374,20 @@ describe('pausing the Vora player and the next video', () => {
         expect(subject.mpv.paused).toBe(true);
     });
 
+    it('adds a subtitle the page sent before mpv was ready once the video is loaded', async () => {
+        const subject = setUp();
+
+        const opening = subject.host.open(video('First'));
+        subject.host.command({ type: 'tracks', subtitleTrack: null });
+        subject.host.command({ type: 'sub-add', subtitle: { title: 'French', vtt: 'WEBVTT' } });
+        await opening;
+        await until(() => subject.mpv.commands.some(command => command[0] === 'sub-add'));
+
+        const names = subject.mpv.commands.map(command => command[0] === 'set_property' ? command[1] : command[0]);
+        expect(names.lastIndexOf('sid')).toBeLessThan(names.indexOf('sub-add'));
+        expect(subject.mpv.commands.find(command => command[0] === 'sub-add')?.at(-1)).toBe('French');
+    });
+
     it('only warns, and shows no error, when mpv does not answer the pause for the next video', async () => {
         const subject = setUp();
         await openPlaying(subject);
