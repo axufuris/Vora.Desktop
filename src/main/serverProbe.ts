@@ -6,7 +6,7 @@ export const PROBE_TIMEOUT_MS = 10_000;
 export function normaliseServerUrl(input: string): string | null {
     const trimmed = input.trim();
     if (!trimmed) return null;
-    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const withScheme = typedWithoutScheme(trimmed) ? `https://${trimmed}` : trimmed;
 
     let url: URL;
     try {
@@ -19,6 +19,23 @@ export function normaliseServerUrl(input: string): string | null {
 
     const path = url.pathname.replace(/\/+$/, '');
     return `${url.protocol}//${url.host}${path}`;
+}
+
+export function isHomeHost(hostname: string): boolean {
+    const host = hostname.toLowerCase();
+    if (host.startsWith('[')) return host === '[::1]' || /^\[f[cd][0-9a-f]{2}:/.test(host) || /^\[fe[89ab][0-9a-f]:/.test(host);
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+        const [first, second] = host.split('.').map(Number);
+        return first === 10 || first === 127
+            || (first === 172 && second >= 16 && second <= 31)
+            || (first === 192 && second === 168)
+            || (first === 169 && second === 254);
+    }
+    return !host.includes('.') || host.endsWith('.local') || host.endsWith('.localhost');
+}
+
+export function typedWithoutScheme(input: string): boolean {
+    return !/^[a-z][a-z0-9+.-]*:\/\//i.test(input.trim());
 }
 
 export function hostOf(serverUrl: string): string {

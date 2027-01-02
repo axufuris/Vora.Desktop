@@ -27,6 +27,8 @@ export function problemText(result: Exclude<ProbeResult, { kind: 'ok' } | { kind
         case 'invalid':
             return result.message;
         case 'unreachable':
+            if (result.tried === 'both') return `Couldn't reach ${result.url.replace(/^https?:\/\//, '')}. ${result.message}`;
+            if (result.tried === 'https') return `Couldn't reach ${result.url} (${result.message}). If your server has no https, type http:// in front of the address. Your password is then sent without protection.`;
             return `Couldn't reach ${result.url}. ${result.message}`;
         case 'not-vora':
             return `${result.url} answered, but it isn't a Vora server. Check the address and the port.`;

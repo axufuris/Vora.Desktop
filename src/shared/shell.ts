@@ -11,7 +11,7 @@ export type ProbeResult =
     | { kind: 'ok'; url: string; name: string }
     | { kind: 'invalid'; message: string }
     | { kind: 'untrusted'; url: string; host: string; fingerprint: string; changed: boolean }
-    | { kind: 'unreachable'; url: string; message: string }
+    | { kind: 'unreachable'; url: string; message: string; tried?: 'https' | 'both' }
     | { kind: 'not-vora'; url: string };
 
 export interface VoraShellApi {
