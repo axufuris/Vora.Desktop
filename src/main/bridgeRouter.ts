@@ -1,9 +1,12 @@
 import { ipcMain, screen, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import type { DesktopCapabilities, DesktopChannel, DesktopPlatform, DesktopSettings } from '../shared/bridge';
+import type { DesktopCapabilities, DesktopChannel, DesktopPlatform, DesktopSettings, OpenRequest } from '../shared/bridge';
 import { DESKTOP_BRIDGE_VERSION } from '../shared/bridge';
 import { Ipc, type PageInit, type ProbeResult, type SavedServer } from '../shared/shell';
 import { desktopCapabilities } from './capabilities';
 import type { ConnectFlow } from './connectFlow';
+import { registerDownloads } from './downloads/downloadBridge';
+import type { Downloads } from './downloads/downloads';
+import type { TransferFetcher } from './downloads/fileTransfer';
 import { browserAddressFrom } from './externalLinks';
 import { settingsPatchFrom, type DesktopSettingsStore } from './desktopSettings';
 import type { FileLogger } from './logger';
@@ -29,6 +32,8 @@ export interface BridgeContext {
     connect: ConnectFlow;
     look: LookStore;
     player: Player;
+    downloads: Downloads;
+    downloadFetcher: TransferFetcher;
     mpv: () => Promise<MpvBinary | null>;
     logger: FileLogger;
 }
@@ -78,6 +83,7 @@ export function registerBridge(context: BridgeContext): void {
                 channel: context.channel,
                 platform: context.platform,
                 mpv: context.player.status(),
+                isOffline: context.downloads.isOffline,
             }
             : access === 'shell'
                 ? { kind: 'shell', shellVersion: context.shellVersion, channel: context.channel, look: context.look.get() }
@@ -136,15 +142,17 @@ export function registerBridge(context: BridgeContext): void {
         if (problem) throw new Error(problem);
     });
 
+    const withSavedFile = (request: OpenRequest): OpenRequest => ({ ...request, url: context.downloads.playerAddress(request.url) });
+
     handle(Ipc.playerOpen, 'server', (request): Promise<void> => {
         const valid = openRequestFrom(request, window.serverOrigin());
         if (!valid) throw new Error('The Vora player was asked to open something it may not.');
-        return context.player.open(valid);
+        return context.player.open(withSavedFile(valid));
     });
 
     listen(Ipc.playerCommand, ['server'], command => {
         const valid = playerCommandFrom(command, window.serverOrigin());
-        if (valid) context.player.command(valid);
+        if (valid) context.player.command(valid.type === 'load-next' ? { ...valid, request: withSavedFile(valid.request) } : valid);
         else logger.warn('Ignored a player command that was not understood');
     });
 
@@ -161,6 +169,15 @@ export function registerBridge(context: BridgeContext): void {
     });
 
     handle(Ipc.playerClose, 'server', (): Promise<void> => context.player.close());
+
+    registerDownloads((channel, handler) => handle(channel, 'server', handler), context.downloads, context.downloadFetcher, async () => {
+        const server = window.currentServer;
+        return server !== null && (await context.connect.probe(server.url)).kind === 'ok';
+    });
+
+    handle(Ipc.downloadsGoOffline, 'server', () => window.useDownloads());
+
+    listen(Ipc.downloadsGoOnline, ['server'], () => window.retry());
 
     listen(Ipc.switchServer, ['server', 'shell'], () => window.showConnect());
 

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { BrowserWindow, screen, shell, type Event, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import type { MpvStatus, PlayerEvent } from '../shared/bridge';
+import type { DownloadChange, MpvStatus, PlayerEvent } from '../shared/bridge';
 import type { LoadFailure, SavedServer } from '../shared/shell';
 import type { CertTrust } from './certTrust';
 import { readJson, writeJson } from './jsonFile';
@@ -25,8 +25,19 @@ export interface WindowManagerOptions {
     canvas: string;
     servers: ServerStore;
     trust: CertTrust;
+    downloads: OfflineDownloads;
     logger: FileLogger;
 }
+
+export interface OfflineDownloads {
+    readonly isOffline: boolean;
+    open(origin: string | null): Promise<void>;
+    startSaving(): void;
+    goOffline(): boolean;
+    goOnline(): void;
+}
+
+const NO_ANSWER_BEHIND_PROXY = new Set([502, 503, 504]);
 
 export class WindowManager {
     private readonly options: WindowManagerOptions;
@@ -121,12 +132,15 @@ export class WindowManager {
         const window = this.window;
         if (!window) return;
         this.server = server;
+        void this.options.downloads.open(originOf(server.url));
+        this.options.downloads.goOnline();
         this.options.logger.info('Loading the server', server.url);
         void window.loadURL(`${server.url}/`).catch(() => undefined);
     }
 
     showConnect(): void {
         this.server = null;
+        void this.options.downloads.open(null);
         this.showPage('connect', {});
     }
 
@@ -143,7 +157,7 @@ export class WindowManager {
     reload(): void {
         const contents = this.window?.webContents;
         if (!contents) return;
-        if (this.server && isServerPage(contents.getURL(), this.serverOrigin())) contents.reload();
+        if (this.server && !this.options.downloads.isOffline && isServerPage(contents.getURL(), this.serverOrigin())) contents.reload();
         else this.retry();
     }
 
@@ -160,7 +174,7 @@ export class WindowManager {
         this.window?.hide();
     }
 
-    sendToServerPage(channel: string, payload: PlayerEvent | MpvStatus): void {
+    sendToServerPage(channel: string, payload: PlayerEvent | MpvStatus | DownloadChange): void {
         const contents = this.window?.webContents;
         if (!contents || !this.server || !isServerPage(contents.getURL(), this.serverOrigin())) return;
         contents.send(channel, payload);
@@ -199,14 +213,31 @@ export class WindowManager {
             this.options.logger.warn(`Could not load ${validatedUrl}`, `${errorCode} ${errorDescription}`);
             const host = hostOf(server.url);
             const fingerprint = isCertificateError(errorCode) ? this.options.trust.lastUntrusted(host) : null;
+            if (!fingerprint && this.openOffline(server)) return;
             this.showFailure(fingerprint
                 ? { kind: 'untrusted', url: server.url, host, fingerprint, changed: this.options.trust.pinnedFingerprint(host) !== null }
                 : { kind: 'unreachable', url: server.url, message: friendlyMessage(errorCode, errorDescription) });
+        });
+        contents.on('did-navigate', (_event, url, httpResponseCode) => {
+            const server = this.server;
+            if (!server || this.options.downloads.isOffline || !isServerPage(url, this.serverOrigin())) return;
+            if (NO_ANSWER_BEHIND_PROXY.has(httpResponseCode)) this.openOffline(server);
+            else this.options.downloads.startSaving();
         });
         contents.on('render-process-gone', (_event, details) => {
             this.options.logger.error('The page stopped', details.reason);
             if (details.reason !== 'clean-exit') this.retry();
         });
+    }
+
+    useDownloads(): boolean {
+        return this.server !== null && this.openOffline(this.server);
+    }
+
+    private openOffline(server: SavedServer): boolean {
+        if (this.options.downloads.isOffline || !this.options.downloads.goOffline()) return false;
+        void this.window?.loadURL(`${server.url}/`).catch(() => undefined);
+        return true;
     }
 
     private saveState(window: BrowserWindow): void {

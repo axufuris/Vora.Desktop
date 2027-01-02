@@ -29,7 +29,7 @@ export interface VoraShellApi {
 }
 
 export type PageInit =
-    | { kind: 'server'; bridgeVersion: number; shellVersion: string; channel: DesktopChannel; platform: DesktopPlatform; mpv: MpvStatus }
+    | { kind: 'server'; bridgeVersion: number; shellVersion: string; channel: DesktopChannel; platform: DesktopPlatform; mpv: MpvStatus; isOffline: boolean }
     | { kind: 'shell'; shellVersion: string; channel: DesktopChannel; look: DesktopLook | null }
     | { kind: 'none' };
 
@@ -52,6 +52,26 @@ export const Ipc = {
     playerClose: 'vora:player-close',
     playerEvent: 'vora:player-event',
     mpvChanged: 'vora:mpv-changed',
+    downloadsList: 'vora:downloads-list',
+    downloadsProfiles: 'vora:downloads-profiles',
+    downloadsSpace: 'vora:downloads-space',
+    downloadsSetLimit: 'vora:downloads-set-limit',
+    downloadsSave: 'vora:downloads-save',
+    downloadsSetInfo: 'vora:downloads-set-info',
+    downloadsPause: 'vora:downloads-pause',
+    downloadsResume: 'vora:downloads-resume',
+    downloadsRemove: 'vora:downloads-remove',
+    downloadsRemoveProfile: 'vora:downloads-remove-profile',
+    downloadsRemoveAll: 'vora:downloads-remove-all',
+    downloadsReadText: 'vora:downloads-read-text',
+    downloadsWriteText: 'vora:downloads-write-text',
+    downloadsRememberPin: 'vora:downloads-remember-pin',
+    downloadsCheckPin: 'vora:downloads-check-pin',
+    downloadsSaveApp: 'vora:downloads-save-app',
+    downloadsServerAnswers: 'vora:downloads-server-answers',
+    downloadsGoOffline: 'vora:downloads-go-offline',
+    downloadsGoOnline: 'vora:downloads-go-online',
+    downloadsChanged: 'vora:downloads-changed',
     switchServer: 'vora:switch-server',
     shellServers: 'vora:shell-servers',
     shellProbe: 'vora:shell-probe',

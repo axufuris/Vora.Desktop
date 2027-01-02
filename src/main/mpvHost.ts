@@ -117,6 +117,7 @@ export class MpvHost implements Player {
     async open(request: OpenRequest): Promise<void> {
         const current = this.run;
         if (current?.ipc && !current.exited) {
+            current.waiting = [];
             await this.load(current, request);
             return;
         }
@@ -129,14 +130,13 @@ export class MpvHost implements Player {
         if (!run) return;
         if (command.type === 'play') run.pausedWhileAway = false;
         if (command.type === 'play' || command.type === 'pause') run.pauseWanted = command.type === 'pause';
-        if (!run.ipc) return;
         switch (command.type) {
             case 'play':
             case 'pause':
-                run.ipc.send(['set_property', 'pause', command.type === 'pause']);
+                run.ipc?.send(['set_property', 'pause', command.type === 'pause']);
                 return;
             case 'seek':
-                run.ipc.send(['seek', seconds(command.seconds), 'absolute+exact']);
+                run.ipc?.send(['seek', seconds(command.seconds), 'absolute+exact']);
                 return;
             case 'tracks': {
                 const change: TrackChange = {};
@@ -151,6 +151,7 @@ export class MpvHost implements Player {
                 else run.waiting.push({ kind: 'subtitle', subtitle: command.subtitle });
                 return;
             case 'load-next':
+                if (!run.ipc) return;
                 this.open(command.request).catch((error: unknown) => {
                     this.options.logger.warn('Could not load the next video', error);
                     this.options.send({ type: 'error', message: error instanceof Error ? error.message : STOPPED_UNEXPECTEDLY });
@@ -353,7 +354,6 @@ export class MpvHost implements Player {
         const ipc = run.ipc;
         if (!ipc) throw new Error(STOPPED_BEFORE_START);
         run.wanted = { audioTrack: request.audioTrack ?? undefined, subtitleTrack: request.subtitleTrack };
-        run.waiting = [];
         run.playback.startLoad(request.startSeconds);
         await ipc.command(['set_property', 'force-media-title', request.title]);
         await ipc.command(['set_property', 'start', seconds(request.startSeconds)]);
