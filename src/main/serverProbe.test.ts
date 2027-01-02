@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { hostOf, isHomeHost, normaliseServerUrl, probeServer } from './serverProbe';
+import { isHomeAddress, normaliseServerUrl, probeServer } from './serverProbe';
 
 let server: Server | null = null;
 
@@ -46,14 +46,12 @@ describe('a server address typed on the connect page', () => {
 });
 
 describe('an address on the home network', () => {
-    const isHome = (address: string) => isHomeHost(hostOf(normaliseServerUrl(address) ?? ''));
-
-    it.each(['192.168.1.20:5000', '10.0.0.5', '172.16.0.1', '172.31.255.1', '127.0.0.1', '169.254.3.4', 'localhost:8080', 'nas', 'NAS:5000', 'tower.local', '[::1]:8080', '[fd12:3456::1]', '[fe80::1]'])('includes %s', address => {
-        expect(isHome(address)).toBe(true);
+    it.each(['192.168.1.20:5000', ' 192.168.1.20/vora ', '10.0.0.5', '172.16.0.1', '172.31.255.1', '127.0.0.1', '169.254.3.4', 'localhost:8080', 'nas', 'NAS:5000', 'tower.local', '[::1]:8080', '[fd12:3456::1]', '[fe80::1]'])('includes %s', address => {
+        expect(isHomeAddress(address)).toBe(true);
     });
 
-    it.each(['vora.example.com', '8.8.8.8', '172.15.0.1', '172.32.0.1', '192.169.1.1', '11.0.0.1', '134744072', 'nas.local.example.com', '10.example.com', 'local.com', 'fd12.example.com', '[2001:db8::1]', '[::ffff:8.8.8.8]'])('leaves out %s', address => {
-        expect(isHome(address)).toBe(false);
+    it.each(['vora.example.com', '8.8.8.8', '172.15.0.1', '172.32.0.1', '192.169.1.1', '11.0.0.1', '134744072', '010.0.0.1', '012.0.0.1', '10.0.0.01', '192.168.01.5:5000', '10.1', '3232235777', '0xc0a80101', '', 'nas.local.example.com', '10.example.com', 'local.com', 'fd12.example.com', '[2001:db8::1]', '[::ffff:8.8.8.8]'])('leaves out %s', address => {
+        expect(isHomeAddress(address)).toBe(false);
     });
 });
 
