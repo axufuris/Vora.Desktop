@@ -1,6 +1,6 @@
 import type { ProbeResult, SavedServer } from '../shared/shell';
 import type { CertTrust } from './certTrust';
-import { hostOf, isHomeHost, normaliseServerUrl, probeServer, typedWithoutScheme, type Fetcher } from './serverProbe';
+import { hostOf, isHomeAddress, normaliseServerUrl, probeServer, typedWithoutScheme, type Fetcher } from './serverProbe';
 import type { ServerStore } from './serverStore';
 
 export const INVALID_ADDRESS = 'Enter the address of your Vora server, like vora.example.com or 192.168.1.20:5000.';
@@ -30,7 +30,7 @@ export class ConnectFlow {
     probe(input: string): Promise<ProbeResult> {
         const url = normaliseServerUrl(input);
         if (!url) return Promise.resolve({ kind: 'invalid', message: INVALID_ADDRESS });
-        return typedWithoutScheme(input) ? this.probeWithoutScheme(url) : this.probeUrl(url);
+        return typedWithoutScheme(input) ? this.probeWithoutScheme(input, url) : this.probeUrl(url);
     }
 
     async trustCertificate(input: string, fingerprint: string): Promise<ProbeResult> {
@@ -46,11 +46,11 @@ export class ConnectFlow {
         return result;
     }
 
-    private async probeWithoutScheme(httpsUrl: string): Promise<ProbeResult> {
+    private async probeWithoutScheme(typed: string, httpsUrl: string): Promise<ProbeResult> {
         const secure = await this.probeUrl(httpsUrl);
         const missed = secure.kind === 'not-vora' || (secure.kind === 'unreachable' && secure.message !== INVALID_CERTIFICATE);
         if (!missed) return secure;
-        if (!isHomeHost(hostOf(httpsUrl))) return secure.kind === 'unreachable' ? { ...secure, tried: 'https' } : secure;
+        if (!isHomeAddress(typed)) return secure.kind === 'unreachable' ? { ...secure, tried: 'https' } : secure;
 
         const plain = await this.probeUrl(httpsUrl.replace(/^https:/, 'http:'));
         if (plain.kind !== 'unreachable') return plain;

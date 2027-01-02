@@ -21,10 +21,25 @@ export function normaliseServerUrl(input: string): string | null {
     return `${url.protocol}//${url.host}${path}`;
 }
 
-export function isHomeHost(hostname: string): boolean {
+const IPV4_ADDRESS = /^\d+\.\d+\.\d+\.\d+$/;
+
+/**
+ * Whether an address typed without a scheme is on the home network. `new URL` rewrites
+ * spellings like 10.0.0.01, 10.1 and 3232235777 to a normal IP address; other apps read
+ * those differently, so an IP address only counts when it was typed the way it is used.
+ */
+export function isHomeAddress(typed: string): boolean {
+    const url = normaliseServerUrl(typed);
+    if (!url) return false;
+    const host = hostOf(url);
+    if (IPV4_ADDRESS.test(host) && typed.trim().split(/[:/?#]/)[0] !== host) return false;
+    return isHomeHost(host);
+}
+
+function isHomeHost(hostname: string): boolean {
     const host = hostname.toLowerCase();
     if (host.startsWith('[')) return host === '[::1]' || /^\[f[cd][0-9a-f]{2}:/.test(host) || /^\[fe[89ab][0-9a-f]:/.test(host);
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    if (IPV4_ADDRESS.test(host)) {
         const [first, second] = host.split('.').map(Number);
         return first === 10 || first === 127
             || (first === 172 && second >= 16 && second <= 31)
